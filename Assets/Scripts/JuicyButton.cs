@@ -1,0 +1,139 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace Snapple.Juice
+{
+    /// <summary>
+    /// Tactile mechanical push button featuring physical spring squash-and-stretch,
+    /// shadow depression, zero-allocation damped harmonic oscillations, audio,
+    /// haptic impulses, and particle spawning.
+    /// </summary>
+    public class JuicyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
+    {
+        [Header("Transforms & Bevels")]
+        [SerializeField] private RectTransform buttonBody;
+        [SerializeField] private RectTransform buttonShadow;
+        [SerializeField] private Image buttonGraphic;
+
+        [Header("Color Reaction")]
+        [SerializeField] private Color normalColor = new Color(0.12f, 0.82f, 0.74f, 1f);
+        [SerializeField] private Color pressedColor = new Color(0.18f, 0.95f, 0.86f, 1f);
+
+        [Header("Juice Physics Settings")]
+        [SerializeField] private Vector3 pressedScale = new Vector3(1.08f, 0.88f, 1f);
+        [SerializeField] private float shadowDepressedOffset = -4f;
+        [SerializeField] private float shadowRestOffset = -14f;
+        [SerializeField] private float springStiffness = 380f;
+        [SerializeField] private float springDamping = 18f;
+
+        // Spring oscillator state
+        private Vector3 targetScale = Vector3.one;
+        private Vector3 currentScale = Vector3.one;
+        private Vector3 scaleVelocity = Vector3.zero;
+
+        private float targetShadowY = -14f;
+        private float currentShadowY = -14f;
+        private float shadowVelocity = 0f;
+
+        private void Awake()
+        {
+            if (buttonBody == null) buttonBody = GetComponent<RectTransform>();
+            if (buttonGraphic == null) buttonGraphic = GetComponent<Image>();
+            
+            targetShadowY = shadowRestOffset;
+            currentShadowY = shadowRestOffset;
+            currentScale = buttonBody != null ? buttonBody.localScale : Vector3.one;
+            targetScale = Vector3.one;
+
+            if (buttonGraphic != null)
+            {
+                buttonGraphic.color = normalColor;
+            }
+        }
+
+        private void Update()
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f); // Clamp dt to prevent tunneling on frame drops
+
+            // Damped harmonic spring physics for scale
+            if (buttonBody != null)
+            {
+                Vector3 scaleDisplacement = currentScale - targetScale;
+                Vector3 springForce = -springStiffness * scaleDisplacement - springDamping * scaleVelocity;
+                scaleVelocity += springForce * dt;
+                currentScale += scaleVelocity * dt;
+                buttonBody.localScale = currentScale;
+            }
+
+            // Damped spring for shadow displacement
+            if (buttonShadow != null)
+            {
+                float shadowDisplacement = currentShadowY - targetShadowY;
+                float shadowForce = -springStiffness * shadowDisplacement - springDamping * shadowVelocity;
+                shadowVelocity += shadowForce * dt;
+                currentShadowY += shadowVelocity * dt;
+
+                Vector2 shadowPos = buttonShadow.anchoredPosition;
+                shadowPos.y = currentShadowY;
+                buttonShadow.anchoredPosition = shadowPos;
+            }
+        }
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            targetScale = pressedScale;
+            targetShadowY = shadowDepressedOffset;
+
+            if (buttonGraphic != null)
+            {
+                buttonGraphic.color = pressedColor;
+            }
+
+            // Trigger instant acoustic and haptic sensory feedback (<16ms)
+            MobileHaptics.TriggerLightImpact();
+
+            if (JuicyAudioManager.Instance != null)
+            {
+                JuicyAudioManager.Instance.PlayJuicyClick();
+            }
+        }
+
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            targetScale = Vector3.one;
+            targetShadowY = shadowRestOffset;
+
+            if (buttonGraphic != null)
+            {
+                buttonGraphic.color = normalColor;
+            }
+
+            // Apply elastic overshoot impulse to velocity for snappy spring release
+            scaleVelocity += new Vector3(-1.8f, 2.8f, 0f);
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            Vector3 clickPos = transform.position;
+
+            // 1. Particle burst
+            if (JuicyParticleController.Instance != null)
+            {
+                JuicyParticleController.Instance.PlayBurst(clickPos);
+            }
+
+            // 2. Floating +1 score popup
+            if (FloatingScorePool.Instance != null)
+            {
+                FloatingScorePool.Instance.Spawn(clickPos, 1);
+            }
+
+            // 3. Notify game manager
+            if (ClickerGameManager.Instance != null)
+            {
+                ClickerGameManager.Instance.OnButtonClicked();
+            }
+        }
+    }
+}
