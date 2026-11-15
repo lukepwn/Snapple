@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
@@ -7,10 +8,16 @@ namespace Snapple.Juice
     /// <summary>
     /// Tactile mechanical push button featuring physical spring squash-and-stretch,
     /// shadow depression, zero-allocation damped harmonic oscillations, audio,
-    /// haptic impulses, and particle spawning.
+    /// haptic impulses, and optional particle spawning.
+    /// Can be used as the primary clicker or as a universal juicy UI button.
     /// </summary>
     public class JuicyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
     {
+        [Header("Button Role")]
+        [SerializeField] private bool isMainClickerButton = false;
+        [SerializeField] private bool playClickAudio = true;
+        [SerializeField] private bool triggerParticles = false;
+
         [Header("Transforms & Bevels")]
         [SerializeField] private RectTransform buttonBody;
         [SerializeField] private RectTransform buttonShadow;
@@ -26,6 +33,11 @@ namespace Snapple.Juice
         [SerializeField] private float shadowRestOffset = -14f;
         [SerializeField] private float springStiffness = 380f;
         [SerializeField] private float springDamping = 18f;
+
+        [Header("Callbacks")]
+        [SerializeField] private UnityEvent onClick = new UnityEvent();
+
+        public UnityEvent OnClick => onClick ??= new UnityEvent();
 
         // Spring oscillator state
         private Vector3 targetScale = Vector3.one;
@@ -54,7 +66,7 @@ namespace Snapple.Juice
 
         private void Update()
         {
-            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f); // Clamp dt to prevent tunneling on frame drops
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f);
 
             // Damped harmonic spring physics for scale
             if (buttonBody != null)
@@ -93,7 +105,7 @@ namespace Snapple.Juice
             // Trigger instant acoustic and haptic sensory feedback (<16ms)
             MobileHaptics.TriggerLightImpact();
 
-            if (JuicyAudioManager.Instance != null)
+            if (playClickAudio && JuicyAudioManager.Instance != null)
             {
                 JuicyAudioManager.Instance.PlayJuicyClick();
             }
@@ -117,23 +129,21 @@ namespace Snapple.Juice
         {
             Vector3 clickPos = transform.position;
 
-            // 1. Particle burst
-            if (JuicyParticleController.Instance != null)
+            if (triggerParticles && JuicyParticleController.Instance != null)
             {
                 JuicyParticleController.Instance.PlayBurst(clickPos);
             }
 
-            // 2. Floating +1 score popup
-            if (FloatingScorePool.Instance != null)
+            if (isMainClickerButton && ClickerGameManager.Instance != null)
             {
-                FloatingScorePool.Instance.Spawn(clickPos, 1);
+                ClickerGameManager.Instance.OnMainButtonClicked(clickPos);
             }
 
-            // 3. Notify game manager
-            if (ClickerGameManager.Instance != null)
-            {
-                ClickerGameManager.Instance.OnButtonClicked();
-            }
+            onClick?.Invoke();
         }
+
+        public void SetMainClicker(bool isMain) => isMainClickerButton = isMain;
+        public void SetNormalColor(Color c) { normalColor = c; if (buttonGraphic != null) buttonGraphic.color = c; }
+        public void SetPressedColor(Color c) => pressedColor = c;
     }
 }

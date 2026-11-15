@@ -6,7 +6,7 @@ namespace Snapple.Juice
     /// <summary>
     /// High-performance audio player for rapid-fire juicy clicking.
     /// Features AudioSource pooling, pitch jitter, combo pitch escalation,
-    /// and built-in procedural transient synthesis fallback.
+    /// card navigation sounds, and built-in procedural transient synthesis fallback.
     /// </summary>
     public class JuicyAudioManager : MonoBehaviour
     {
@@ -15,14 +15,17 @@ namespace Snapple.Juice
         [Header("Audio Clips (Optional - auto-synthesized if empty)")]
         [SerializeField] private AudioClip highSnapClip;
         [SerializeField] private AudioClip bassThudClip;
+        [SerializeField] private AudioClip goldenChimeClip;
+        [SerializeField] private AudioClip cardSnapClip;
+        [SerializeField] private AudioClip slotUnlockClip;
 
         [Header("Juice Parameters")]
         [Range(0.01f, 0.2f)]
         [SerializeField] private float pitchJitter = 0.06f;
-        [SerializeField] private float comboPitchStep = 0.015f;
-        [SerializeField] private float maxComboPitch = 1.35f;
-        [SerializeField] private float comboCooldown = 0.45f;
-        [SerializeField] private int poolSize = 16;
+        [SerializeField] private float comboPitchStep = 0.02f;
+        [SerializeField] private float maxComboPitch = 2.2f;
+        [SerializeField] private float comboCooldown = 0.35f;
+        [SerializeField] private int poolSize = 24;
 
         private readonly List<AudioSource> audioPool = new List<AudioSource>();
         private int currentPoolIndex = 0;
@@ -40,14 +43,11 @@ namespace Snapple.Juice
 
             InitializePool();
 
-            if (highSnapClip == null)
-            {
-                highSnapClip = GenerateProceduralSnapClip();
-            }
-            if (bassThudClip == null)
-            {
-                bassThudClip = GenerateProceduralThudClip();
-            }
+            if (highSnapClip == null) highSnapClip = GenerateProceduralSnapClip();
+            if (bassThudClip == null) bassThudClip = GenerateProceduralThudClip();
+            if (goldenChimeClip == null) goldenChimeClip = GenerateProceduralGoldenChimeClip();
+            if (cardSnapClip == null) cardSnapClip = GenerateProceduralCardSnapClip();
+            if (slotUnlockClip == null) slotUnlockClip = GenerateProceduralSlotUnlockClip();
         }
 
         private void OnDestroy()
@@ -93,7 +93,6 @@ namespace Snapple.Juice
 
             float randomizedPitch = currentComboPitch * (1.0f + Random.Range(-pitchJitter, pitchJitter));
 
-            // Layer 1: High crisp snap
             if (highSnapClip != null)
             {
                 AudioSource highSource = GetAvailableSource();
@@ -102,7 +101,6 @@ namespace Snapple.Juice
                 highSource.PlayOneShot(highSnapClip);
             }
 
-            // Layer 2: Bass tactile thud for mechanical weight
             if (bassThudClip != null)
             {
                 AudioSource bassSource = GetAvailableSource();
@@ -113,29 +111,103 @@ namespace Snapple.Juice
         }
 
         /// <summary>
-        /// Synthesizes a crisp, punchy metallic snap waveform on-the-fly.
+        /// High-speed rapid pitch ramp for spamming the dispenser.
         /// </summary>
+        public void PlayRapidSpamClick()
+        {
+            float now = Time.unscaledTime;
+            if (now - lastClickTime < comboCooldown)
+            {
+                currentComboPitch = Mathf.Min(currentComboPitch + 0.045f, maxComboPitch);
+            }
+            else
+            {
+                currentComboPitch = 1.0f;
+            }
+            lastClickTime = now;
+
+            float randomizedPitch = currentComboPitch * (1.0f + Random.Range(-0.04f, 0.04f));
+
+            if (highSnapClip != null)
+            {
+                AudioSource src = GetAvailableSource();
+                src.pitch = randomizedPitch * 1.25f;
+                src.volume = 0.85f;
+                src.PlayOneShot(highSnapClip);
+            }
+        }
+
+        /// <summary>
+        /// Celebratory golden chime when a 5x boost is consumed or high value drop occurs.
+        /// </summary>
+        public void PlayGoldenHarvest()
+        {
+            if (goldenChimeClip != null)
+            {
+                AudioSource src = GetAvailableSource();
+                src.pitch = 1.0f + Random.Range(-0.05f, 0.05f);
+                src.volume = 0.95f;
+                src.PlayOneShot(goldenChimeClip);
+            }
+        }
+
+        /// <summary>
+        /// Crisp card shuffle/elevation acoustic pop.
+        /// </summary>
+        public void PlayCardElevate()
+        {
+            if (cardSnapClip != null)
+            {
+                AudioSource src = GetAvailableSource();
+                src.pitch = 1.15f + Random.Range(-0.03f, 0.03f);
+                src.volume = 0.7f;
+                src.PlayOneShot(cardSnapClip);
+            }
+        }
+
+        /// <summary>
+        /// Card returning to hand fan.
+        /// </summary>
+        public void PlayCardReturn()
+        {
+            if (cardSnapClip != null)
+            {
+                AudioSource src = GetAvailableSource();
+                src.pitch = 0.85f + Random.Range(-0.03f, 0.03f);
+                src.volume = 0.5f;
+                src.PlayOneShot(cardSnapClip);
+            }
+        }
+
+        /// <summary>
+        /// Triumphant lock-in sound for slot unlocks.
+        /// </summary>
+        public void PlaySlotUnlock()
+        {
+            if (slotUnlockClip != null)
+            {
+                AudioSource src = GetAvailableSource();
+                src.pitch = 1.0f;
+                src.volume = 1f;
+                src.PlayOneShot(slotUnlockClip);
+            }
+        }
+
         private AudioClip GenerateProceduralSnapClip()
         {
             int sampleRate = 44100;
-            float duration = 0.055f; // 55ms snappy transient
+            float duration = 0.055f;
             int sampleCount = Mathf.CeilToInt(sampleRate * duration);
             float[] samples = new float[sampleCount];
-
             float freq = 1200f;
+
             for (int i = 0; i < sampleCount; i++)
             {
                 float t = (float)i / sampleRate;
                 float progress = t / duration;
-                
-                // Exponential decay envelope
                 float env = Mathf.Exp(-progress * 18f);
-                
-                // Frequency sweep downwards for punch
                 float curFreq = Mathf.Lerp(freq, 350f, progress * progress);
                 float wave = Mathf.Sin(2f * Mathf.PI * curFreq * t);
-                
-                // Subtle noise attack for tactile crunch
                 float noise = (Random.value * 2f - 1f) * Mathf.Exp(-progress * 35f) * 0.4f;
                 samples[i] = Mathf.Clamp(wave * env + noise, -1f, 1f);
             }
@@ -145,13 +217,10 @@ namespace Snapple.Juice
             return clip;
         }
 
-        /// <summary>
-        /// Synthesizes a low-end acoustic thud waveform for tactile button depression weight.
-        /// </summary>
         private AudioClip GenerateProceduralThudClip()
         {
             int sampleRate = 44100;
-            float duration = 0.08f; // 80ms
+            float duration = 0.08f;
             int sampleCount = Mathf.CeilToInt(sampleRate * duration);
             float[] samples = new float[sampleCount];
 
@@ -168,6 +237,72 @@ namespace Snapple.Juice
             clip.SetData(samples, 0);
             return clip;
         }
+
+        private AudioClip GenerateProceduralGoldenChimeClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.22f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 8f);
+                // Dual high-frequency harmonics (1046Hz & 2093Hz)
+                float wave1 = Mathf.Sin(2f * Mathf.PI * 1046.5f * t);
+                float wave2 = Mathf.Sin(2f * Mathf.PI * 1567.98f * t) * 0.5f;
+                float wave3 = Mathf.Sin(2f * Mathf.PI * 2093.0f * t) * 0.25f;
+                samples[i] = (wave1 + wave2 + wave3) * env * 0.5f;
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralGoldenChime", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateProceduralCardSnapClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.045f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 22f);
+                float curFreq = Mathf.Lerp(800f, 220f, progress);
+                samples[i] = Mathf.Sin(2f * Mathf.PI * curFreq * t) * env;
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralCardSnap", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateProceduralSlotUnlockClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.35f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 6f);
+                // Ascending major chord (C5, E5, G5, C6)
+                float chordFreq = progress < 0.25f ? 523.25f : (progress < 0.5f ? 659.25f : (progress < 0.75f ? 783.99f : 1046.5f));
+                samples[i] = Mathf.Sin(2f * Mathf.PI * chordFreq * t) * env * 0.6f;
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralSlotUnlock", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
     }
 }
-
