@@ -1,0 +1,608 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Snapple.Juice
+{
+    /// <summary>
+    /// Coordinates the destructible target gameplay on Tab 1.
+    /// Manages target integrity, progressive crack visualization, pitch tension,
+    /// shatter jackpot payouts, infinite tier looping, and elastic spring drop-ins.
+    /// Strictly non-blocking: Never interrupts or disables player clicking.
+    /// </summary>
+    public class DestructibleTargetController : MonoBehaviour
+    {
+        public static DestructibleTargetController Instance { get; private set; }
+
+        public event Action OnTargetShattered;
+        public event Action OnTargetDamaged;
+
+        [System.Serializable]
+        public struct TargetTierDefinition
+        {
+            public string tierName;
+            public double baseHp;
+            public double baseBounty;
+            public int baseGoldenCharges;
+            public Color bodyColor;
+            public Color shadowColor;
+            public Color glowColor;
+        }
+
+        [Header("UI Text & Bar References (Non-Blocking)")]
+        [SerializeField] private TextMeshProUGUI tierLabelText;
+        [SerializeField] private TextMeshProUGUI durabilityText;
+        [SerializeField] private Image durabilityFillImage;
+        [SerializeField] private RectTransform targetBodyTransform;
+        [SerializeField] private Image targetBodyGraphic;
+        [SerializeField] private JuicyButton targetJuicyButton;
+        [SerializeField] private Image targetHighlightGraphic;
+        [SerializeField] private TextMeshProUGUI buttonCenterLabel;
+
+        [Header("Reward Message (fixed spot, non-blocking)")]
+        [SerializeField] private TextMeshProUGUI rewardToastText;
+        [SerializeField] private float toastHoldSeconds = 3.0f;
+        [SerializeField] private float toastFadeSeconds = 0.6f;
+
+        [Header("Crack & Glow Overlays")]
+        [SerializeField] private Image crackStage1;
+        [SerializeField] private Image crackStage2;
+        [SerializeField] private Image crackStage3;
+        [SerializeField] private Image crackStage4;
+
+        [Header("Spring Physics")]
+        [SerializeField] private float springStiffness = 380f;
+        [SerializeField] private float springDamping = 18f;
+
+        private Color activeCrackColor = new Color(0.25f, 0.85f, 0.75f, 0.95f);
+
+        [Header("Tier Definitions")]
+        [SerializeField] private TargetTierDefinition[] tiers = new TargetTierDefinition[]
+        {
+            new TargetTierDefinition
+            {
+                tierName = "Factory Core",
+                baseHp = 60.0,
+                baseBounty = 300.0,
+                baseGoldenCharges = 5,
+                bodyColor = new Color(0.25f, 0.85f, 0.75f, 1f),
+                shadowColor = new Color(0.06f, 0.24f, 0.21f, 1f),
+                glowColor = new Color(0.40f, 0.92f, 0.83f, 0.90f)
+            },
+            new TargetTierDefinition
+            {
+                tierName = "Silver Medallion",
+                baseHp = 300.0,
+                baseBounty = 1800.0,
+                baseGoldenCharges = 10,
+                bodyColor = new Color(0.72f, 0.78f, 0.86f, 1f),
+                shadowColor = new Color(0.35f, 0.40f, 0.48f, 1f),
+                glowColor = new Color(0.85f, 0.92f, 1f, 0.95f)
+            },
+            new TargetTierDefinition
+            {
+                tierName = "Gilded Ingot",
+                baseHp = 1200.0,
+                baseBounty = 9000.0,
+                baseGoldenCharges = 15,
+                bodyColor = new Color(0.96f, 0.74f, 0.12f, 1f),
+                shadowColor = new Color(0.55f, 0.38f, 0.04f, 1f),
+                glowColor = new Color(1f, 0.88f, 0.35f, 1f)
+            },
+            new TargetTierDefinition
+            {
+                tierName = "Bank Strongbox",
+                baseHp = 6000.0,
+                baseBounty = 50000.0,
+                baseGoldenCharges = 25,
+                bodyColor = new Color(0.32f, 0.45f, 0.58f, 1f),
+                shadowColor = new Color(0.14f, 0.20f, 0.28f, 1f),
+                glowColor = new Color(0.45f, 0.85f, 0.95f, 0.95f)
+            },
+            new TargetTierDefinition
+            {
+                tierName = "Royal Vault Core",
+                baseHp = 30000.0,
+                baseBounty = 300000.0,
+                baseGoldenCharges = 50,
+                bodyColor = new Color(0.68f, 0.35f, 0.92f, 1f),
+                shadowColor = new Color(0.34f, 0.12f, 0.52f, 1f),
+                glowColor = new Color(0.88f, 0.55f, 1f, 1f)
+            }
+        };
+
+        private int currentTierIndex = 0;
+        private int currentLoopCount = 0;
+        private double maxIntegrity = 60.0;
+        private double currentIntegrity = 60.0;
+
+        // Spring Drop-in & Shake Physics
+        private Vector2 restPosition = Vector2.zero;
+        private Vector2 currentPosition = Vector2.zero;
+        private Vector2 positionVelocity = Vector2.zero;
+        private float jitterTimer = 0f;
+
+        // Fill bar + reward toast state
+        private RectTransform durabilityFillRect;
+        private float toastTimer = 0f;
+        private float toastScale = 1f;
+        private float toastScaleVelocity = 0f;
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+
+            if (durabilityFillImage != null)
+            {
+                // A Filled image needs a sprite to render; use plain width driven by anchors instead
+                durabilityFillImage.type = Image.Type.Simple;
+                durabilityFillRect = durabilityFillImage.rectTransform;
+                durabilityFillRect.anchorMin = new Vector2(0f, 0f);
+                durabilityFillRect.anchorMax = new Vector2(1f, 1f);
+            }
+
+            if (rewardToastText != null)
+            {
+                rewardToastText.raycastTarget = false;
+                rewardToastText.gameObject.SetActive(false);
+            }
+
+            if (targetBodyTransform != null)
+            {
+                restPosition = targetBodyTransform.anchoredPosition;
+                currentPosition = restPosition;
+
+                if (targetJuicyButton == null) targetJuicyButton = targetBodyTransform.GetComponent<JuicyButton>();
+                if (targetBodyGraphic == null) targetBodyGraphic = targetBodyTransform.GetComponent<Image>();
+                if (targetHighlightGraphic == null)
+                {
+                    Transform hl = targetBodyTransform.Find("HighlightRing");
+                    if (hl != null) targetHighlightGraphic = hl.GetComponent<Image>();
+                }
+            }
+
+            SetupProceduralCrackSprites();
+            InitializeTarget(0, 0);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        private void OnEnable()
+        {
+            SkinManager.SkinApplied += HandleSkinApplied;
+            ApplyThemedTargetVisuals();
+        }
+
+        private void OnDisable()
+        {
+            SkinManager.SkinApplied -= HandleSkinApplied;
+        }
+
+        private void HandleSkinApplied(SkinPreset preset, bool userInitiated)
+        {
+            ApplyThemedTargetVisuals();
+        }
+
+        private void Update()
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f);
+
+            // 1. High-frequency micro-jitter at high damage (>75%)
+            Vector2 targetPos = restPosition;
+            float damageRatio = DamageRatio;
+
+            if (damageRatio > 0.75f && currentIntegrity > 0)
+            {
+                jitterTimer += dt * 45f;
+                float jitterMagnitude = (damageRatio - 0.75f) * 16f;
+                targetPos.x += Mathf.Sin(jitterTimer) * jitterMagnitude;
+                targetPos.y += Mathf.Cos(jitterTimer * 1.3f) * (jitterMagnitude * 0.7f);
+            }
+
+            // 2. Harmonic spring position tracking (handles elastic drop-in and jitter)
+            if (targetBodyTransform != null)
+            {
+                Vector2 displacement = currentPosition - targetPos;
+                Vector2 springForce = -springStiffness * displacement - springDamping * positionVelocity;
+                positionVelocity += springForce * dt;
+                currentPosition += positionVelocity * dt;
+                targetBodyTransform.anchoredPosition = currentPosition;
+            }
+
+            // 3. Reward message timing
+            UpdateRewardToast(dt);
+        }
+
+        /// <summary>
+        /// Called directly when player clicks the main button.
+        /// Applies damage equal to gold earned on that tap.
+        /// </summary>
+        public void ApplyDamage(long damage, bool isCrit, bool isGoldenCharge, Vector3 clickPosition)
+        {
+            if (damage <= 0) return;
+
+            currentIntegrity = Math.Max(0.0, currentIntegrity - damage);
+            OnTargetDamaged?.Invoke();
+
+            UpdateCrackVisuals();
+            UpdateHUDDisplay();
+
+            if (isCrit)
+            {
+                // Extra impulse on critical hit
+                positionVelocity += new Vector2(UnityEngine.Random.Range(-25f, 25f), -35f);
+            }
+
+            if (currentIntegrity <= 0.0)
+            {
+                Shatter(clickPosition);
+            }
+        }
+
+        private void Shatter(Vector3 clickPosition)
+        {
+            TargetTierDefinition tier = tiers[currentTierIndex];
+            double bounty = CalculateTierBounty(currentTierIndex, currentLoopCount);
+            int charges = tier.baseGoldenCharges + (currentLoopCount * 5);
+
+            // 1. Award Shatter Jackpot to player economy
+            if (ClickerGameManager.Instance != null)
+            {
+                ClickerGameManager.Instance.AddGold(bounty);
+                ClickerGameManager.Instance.AddGoldenCharges(charges);
+            }
+
+            // 2. Multi-sensory feedback: Heavy explosion, haptics, and particle shards
+            JuicyAudioManager.Instance?.PlayShatterExplosion();
+            MobileHaptics.TriggerHeavyImpact();
+
+            if (JuicyParticleController.Instance != null)
+            {
+                JuicyParticleController.Instance.PlayShatterBurst(clickPosition, tier.glowColor);
+            }
+
+            // 3. Reward message goes to a fixed spot away from the button (never covers taps)
+            ShowRewardToast(bounty, charges);
+
+            OnTargetShattered?.Invoke();
+
+            // 4. Advance Tier or Loop
+            int nextTier = currentTierIndex + 1;
+            int nextLoop = currentLoopCount;
+
+            if (nextTier >= tiers.Length)
+            {
+                nextTier = 0;
+                nextLoop++;
+            }
+
+            // 5. Respawn next target with spring drop-in from top
+            InitializeTarget(nextTier, nextLoop);
+            TriggerSpringDropIn();
+        }
+
+        private void InitializeTarget(int tierIdx, int loop)
+        {
+            currentTierIndex = Mathf.Clamp(tierIdx, 0, tiers.Length - 1);
+            currentLoopCount = loop;
+
+            maxIntegrity = CalculateTierHp(currentTierIndex, currentLoopCount);
+            currentIntegrity = maxIntegrity;
+
+            TargetTierDefinition tier = tiers[currentTierIndex];
+
+            // Apply Thematic Blend: Skin base palette + Tier metallic shift & brightness
+            ApplyThemedTargetVisuals();
+
+            // Display bold crisp white TAP! text
+            if (buttonCenterLabel != null)
+            {
+                buttonCenterLabel.SetText("TAP!");
+                buttonCenterLabel.color = Color.white;
+            }
+
+            UpdateCrackVisuals();
+            UpdateTierLabel();
+            UpdateDurabilityDisplay();
+        }
+
+        private void TriggerSpringDropIn()
+        {
+            // Position above screen and let the harmonic oscillator drop it down with an elastic bounce
+            currentPosition = restPosition + new Vector2(0f, 380f);
+            positionVelocity = new Vector2(0f, -650f);
+        }
+
+        public void ApplyThemedTargetVisuals()
+        {
+            SkinPreset preset = SkinManager.Instance != null ? SkinManager.Instance.ActivePreset : null;
+            TargetTierDefinition tier = tiers[Mathf.Clamp(currentTierIndex, 0, tiers.Length - 1)];
+
+            Color bodyCol;
+            Color shadowCol;
+            Color highlightCol;
+            Color fillCol;
+
+            if (preset != null)
+            {
+                // Option A (Theme-First): Tapper body & shadow always stay true to the theme!
+                bodyCol = preset.tapperBody;
+                shadowCol = preset.tapperShadow;
+
+                // Tier metallics illuminate the inner highlight ring, cracks, and durability bar
+                switch (currentTierIndex)
+                {
+                    case 1: // Silver Medallion: Bright chrome silver bevel glint
+                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(0.85f, 0.92f, 1f, 1f), 0.55f);
+                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(0.85f, 0.95f, 1f, 1f), 0.50f);
+                        fillCol = new Color(0.85f, 0.92f, 1f, 1f);
+                        break;
+                    case 2: // Gilded Ingot: Radiant warm gold glint & golden bar
+                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(1f, 0.88f, 0.30f, 1f), 0.55f);
+                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(1f, 0.88f, 0.30f, 1f), 0.50f);
+                        fillCol = new Color(1f, 0.85f, 0.25f, 1f);
+                        break;
+                    case 3: // Bank Strongbox: Steel-blue armored glint
+                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(0.45f, 0.85f, 0.95f, 1f), 0.55f);
+                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(0.45f, 0.85f, 0.95f, 1f), 0.50f);
+                        fillCol = new Color(0.45f, 0.85f, 0.95f, 1f);
+                        break;
+                    case 4: // Royal Vault Core: Hyper-saturated royal violet glint
+                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(0.88f, 0.55f, 1f, 1f), 0.55f);
+                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(0.88f, 0.55f, 1f, 1f), 0.50f);
+                        fillCol = new Color(0.88f, 0.55f, 1f, 1f);
+                        break;
+                    default: // Tier 0: Pure theme highlight & bar
+                        highlightCol = preset.tapperHighlight;
+                        activeCrackColor = preset.crackColor;
+                        fillCol = preset.durabilityFill;
+                        break;
+                }
+
+                if (rewardToastText != null)
+                {
+                    rewardToastText.color = preset.secondary;
+                }
+            }
+            else
+            {
+                bodyCol = tier.bodyColor;
+                shadowCol = tier.shadowColor;
+                highlightCol = new Color(1f, 1f, 1f, 0.20f);
+                fillCol = new Color(0.18f, 0.82f, 0.44f, 1f);
+            }
+
+            if (targetBodyGraphic != null)
+            {
+                targetBodyGraphic.color = bodyCol;
+            }
+
+            if (targetJuicyButton != null)
+            {
+                targetJuicyButton.SetNormalColor(bodyCol);
+                targetJuicyButton.SetPressedColor(new Color(
+                    Mathf.Clamp01(bodyCol.r + 0.14f),
+                    Mathf.Clamp01(bodyCol.g + 0.14f),
+                    Mathf.Clamp01(bodyCol.b + 0.14f),
+                    bodyCol.a
+                ));
+                targetJuicyButton.SetShadowColor(shadowCol);
+            }
+
+            if (targetHighlightGraphic != null)
+            {
+                targetHighlightGraphic.color = highlightCol;
+            }
+
+            if (durabilityFillImage != null)
+            {
+                durabilityFillImage.color = fillCol;
+            }
+        }
+
+        private void UpdateCrackVisuals()
+        {
+            float ratio = DamageRatio;
+
+            // Crack stages fade in as damage ratio advances
+            SetCrackAlpha(crackStage1, ratio >= 0.20f ? Mathf.Clamp01((ratio - 0.20f) / 0.15f) : 0f);
+            SetCrackAlpha(crackStage2, ratio >= 0.45f ? Mathf.Clamp01((ratio - 0.45f) / 0.15f) : 0f);
+            SetCrackAlpha(crackStage3, ratio >= 0.65f ? Mathf.Clamp01((ratio - 0.65f) / 0.15f) : 0f);
+            SetCrackAlpha(crackStage4, ratio >= 0.85f ? Mathf.Clamp01((ratio - 0.85f) / 0.10f) : 0f);
+        }
+
+        private void SetCrackAlpha(Image img, float alpha)
+        {
+            if (img == null) return;
+            img.color = new Color(activeCrackColor.r, activeCrackColor.g, activeCrackColor.b, alpha * activeCrackColor.a);
+        }
+
+        public void UpdateHUDDisplay()
+        {
+            UpdateTierLabel();
+            UpdateDurabilityDisplay();
+        }
+
+        // Only called when the target changes (not per click) to avoid string allocations
+        private void UpdateTierLabel()
+        {
+            if (tierLabelText == null) return;
+
+            TargetTierDefinition tier = tiers[currentTierIndex];
+            // Tier number keeps climbing past the last defined tier; names simply cycle
+            int displayTier = (currentLoopCount * tiers.Length) + currentTierIndex + 1;
+            tierLabelText.text = $"Tier {displayTier}: {tier.tierName}";
+        }
+
+        // Zero-allocation per-click durability refresh
+        private void UpdateDurabilityDisplay()
+        {
+            float ratio = Mathf.Clamp01((float)(currentIntegrity / maxIntegrity));
+
+            if (durabilityText != null)
+            {
+                durabilityText.SetText("{0:0} / {1:0}", (float)currentIntegrity, (float)maxIntegrity);
+            }
+
+            // Drive the bar width through anchors so it works without any sprite assigned
+            if (durabilityFillRect != null)
+            {
+                durabilityFillRect.anchorMax = new Vector2(ratio, 1f);
+            }
+        }
+
+        private void ShowRewardToast(double bounty, int charges)
+        {
+            if (rewardToastText == null) return;
+
+            rewardToastText.SetText("TARGET SHATTERED!\n+{0:0} GOLD   +{1} CHARGES", (float)bounty, charges);
+            toastTimer = toastHoldSeconds + toastFadeSeconds;
+            toastScale = 1.35f;
+            toastScaleVelocity = 0f;
+            rewardToastText.gameObject.SetActive(true);
+        }
+
+        private void UpdateRewardToast(float dt)
+        {
+            if (rewardToastText == null || toastTimer <= 0f) return;
+
+            toastTimer -= dt;
+
+            // Spring punch-in
+            float disp = toastScale - 1f;
+            toastScaleVelocity += (-300f * disp - 14f * toastScaleVelocity) * dt;
+            toastScale += toastScaleVelocity * dt;
+            rewardToastText.rectTransform.localScale = new Vector3(toastScale, toastScale, 1f);
+
+            float alpha = toastTimer >= toastFadeSeconds ? 1f : Mathf.Clamp01(toastTimer / toastFadeSeconds);
+            Color c = rewardToastText.color;
+            c.a = alpha;
+            rewardToastText.color = c;
+
+            if (toastTimer <= 0f)
+            {
+                rewardToastText.gameObject.SetActive(false);
+            }
+        }
+
+        public double CalculateTierHp(int tierIdx, int loop)
+        {
+            double baseHp = tiers[tierIdx].baseHp;
+            return Math.Round(baseHp * Math.Pow(3.5, loop));
+        }
+
+        public double CalculateTierBounty(int tierIdx, int loop)
+        {
+            double baseBounty = tiers[tierIdx].baseBounty;
+            return Math.Round(baseBounty * Math.Pow(4.0, loop));
+        }
+
+        /// <summary>
+        /// Generates sharp procedural fracture overlay textures at runtime if unassigned.
+        /// Zero external asset dependencies, zero runtime allocations after Awake.
+        /// </summary>
+        private void SetupProceduralCrackSprites()
+        {
+            if (crackStage1 != null && crackStage1.sprite == null)
+                crackStage1.sprite = CreateFractureSprite(1);
+
+            if (crackStage2 != null && crackStage2.sprite == null)
+                crackStage2.sprite = CreateFractureSprite(2);
+
+            if (crackStage3 != null && crackStage3.sprite == null)
+                crackStage3.sprite = CreateFractureSprite(3);
+
+            if (crackStage4 != null && crackStage4.sprite == null)
+                crackStage4.sprite = CreateFractureSprite(4);
+        }
+
+        private static Sprite CreateFractureSprite(int stage)
+        {
+            int size = 256;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color[] pixels = new Color[size * size];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = Color.clear;
+
+            Color crackPixel = Color.white;
+
+            Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
+
+            // Draw jagged radiating lines based on stage
+            int branchCount = stage * 3;
+            float maxRadius = size * 0.45f;
+
+            for (int b = 0; b < branchCount; b++)
+            {
+                float baseAngle = (b / (float)branchCount) * Mathf.PI * 2f + (stage * 0.35f);
+                Vector2 cur = center + new Vector2(Mathf.Cos(baseAngle), Mathf.Sin(baseAngle)) * (size * 0.06f);
+
+                int segments = 8 + stage * 3;
+                for (int s = 0; s < segments; s++)
+                {
+                    float angleDev = (Mathf.Sin(b * 12.3f + s * 4.7f) * 0.55f);
+                    float curAngle = baseAngle + angleDev;
+                    float segLen = (maxRadius / segments) * (0.8f + Mathf.Cos(s * 3.1f) * 0.4f);
+
+                    Vector2 next = cur + new Vector2(Mathf.Cos(curAngle), Mathf.Sin(curAngle)) * segLen;
+
+                    // Plot jagged line onto texture
+                    DrawJaggedLine(pixels, size, (int)cur.x, (int)cur.y, (int)next.x, (int)next.y, crackPixel);
+                    cur = next;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        private static void DrawJaggedLine(Color[] pixels, int texSize, int x0, int y0, int x1, int y1, Color col)
+        {
+            int dx = Math.Abs(x1 - x0);
+            int dy = Math.Abs(y1 - y0);
+            int sx = x0 < x1 ? 1 : -1;
+            int sy = y0 < y1 ? 1 : -1;
+            int err = dx - dy;
+
+            while (true)
+            {
+                for (int ox = -1; ox <= 1; ox++)
+                {
+                    for (int oy = -1; oy <= 1; oy++)
+                    {
+                        int px = x0 + ox;
+                        int py = y0 + oy;
+                        if (px >= 0 && px < texSize && py >= 0 && py < texSize)
+                        {
+                            pixels[py * texSize + px] = col;
+                        }
+                    }
+                }
+
+                if (x0 == x1 && y0 == y1) break;
+                int e2 = 2 * err;
+                if (e2 > -dy) { err -= dy; x0 += sx; }
+                if (e2 < dx) { err += dx; y0 += sy; }
+            }
+        }
+
+        public float DamageRatio => Mathf.Clamp01(1f - (float)(currentIntegrity / maxIntegrity));
+        public int CurrentTierIndex => currentTierIndex;
+        public int CurrentLoopCount => currentLoopCount;
+        public double CurrentIntegrity => currentIntegrity;
+        public double MaxIntegrity => maxIntegrity;
+    }
+}

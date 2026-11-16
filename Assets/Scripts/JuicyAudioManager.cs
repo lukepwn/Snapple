@@ -18,6 +18,7 @@ namespace Snapple.Juice
         [SerializeField] private AudioClip goldenChimeClip;
         [SerializeField] private AudioClip cardSnapClip;
         [SerializeField] private AudioClip slotUnlockClip;
+        [SerializeField] private AudioClip shatterCrashClip;
 
         [Header("Juice Parameters")]
         [Range(0.01f, 0.2f)]
@@ -48,6 +49,7 @@ namespace Snapple.Juice
             if (goldenChimeClip == null) goldenChimeClip = GenerateProceduralGoldenChimeClip();
             if (cardSnapClip == null) cardSnapClip = GenerateProceduralCardSnapClip();
             if (slotUnlockClip == null) slotUnlockClip = GenerateProceduralSlotUnlockClip();
+            if (shatterCrashClip == null) shatterCrashClip = GenerateProceduralShatterClip();
         }
 
         private void OnDestroy()
@@ -107,6 +109,28 @@ namespace Snapple.Juice
                 bassSource.pitch = randomizedPitch * 0.92f;
                 bassSource.volume = 0.65f;
                 bassSource.PlayOneShot(bassThudClip);
+            }
+        }
+
+        /// <summary>
+        /// Plays heavy dual-layer shatter explosion sound.
+        /// </summary>
+        public void PlayShatterExplosion()
+        {
+            if (shatterCrashClip != null)
+            {
+                AudioSource src = GetAvailableSource();
+                src.pitch = 1.0f + Random.Range(-0.04f, 0.04f);
+                src.volume = 1f;
+                src.PlayOneShot(shatterCrashClip);
+            }
+
+            if (bassThudClip != null)
+            {
+                AudioSource bass = GetAvailableSource();
+                bass.pitch = 0.65f; // Extra deep bass rumble
+                bass.volume = 0.95f;
+                bass.PlayOneShot(bassThudClip);
             }
         }
 
@@ -301,6 +325,30 @@ namespace Snapple.Juice
             }
 
             AudioClip clip = AudioClip.Create("ProceduralSlotUnlock", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateProceduralShatterClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.28f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 11f);
+
+                // High-frequency noise crackle + descending resonant metal chime
+                float noise = (Random.value * 2f - 1f) * 0.7f;
+                float metalChime = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(2400f, 600f, progress) * t) * 0.45f;
+                samples[i] = (noise + metalChime) * env;
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralShatter", sampleCount, 1, sampleRate, false);
             clip.SetData(samples, 0);
             return clip;
         }

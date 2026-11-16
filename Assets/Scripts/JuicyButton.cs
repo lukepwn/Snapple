@@ -145,5 +145,12 @@ namespace Snapple.Juice
         public void SetMainClicker(bool isMain) => isMainClickerButton = isMain;
         public void SetNormalColor(Color c) { normalColor = c; if (buttonGraphic != null) buttonGraphic.color = c; }
         public void SetPressedColor(Color c) => pressedColor = c;
+
+        public void SetShadowColor(Color c)
+        {
+            if (buttonShadow == null) return;
+            Image shadowImage = buttonShadow.GetComponent<Image>();
+            if (shadowImage != null) shadowImage.color = c;
+        }
     }
 }

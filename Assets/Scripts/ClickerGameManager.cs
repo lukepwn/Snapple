@@ -78,12 +78,14 @@ namespace Snapple.Juice
         public void OnMainButtonClicked(Vector3 clickPosition)
         {
             long earned = baseGoldPerClick;
+            bool isGoldenBoost = false;
             bool isCrit = false;
 
             if (activeGoldenCharges > 0)
             {
                 activeGoldenCharges--;
                 earned = baseGoldPerClick * 5;
+                isGoldenBoost = true;
             }
             else if (UnityEngine.Random.value < critChance)
             {
@@ -103,7 +105,13 @@ namespace Snapple.Juice
             }
 
             JuicyParticleController.Instance?.PlayBurst(clickPosition);
-            FloatingScorePool.Instance?.Spawn(clickPosition, (int)earned);
+            FloatingScorePool.Instance?.Spawn(clickPosition, (int)earned, isCrit);
+
+            // Apply direct damage to the destructible target (scaled by earned gold / power)
+            if (DestructibleTargetController.Instance != null)
+            {
+                DestructibleTargetController.Instance.ApplyDamage(earned, isCrit, isGoldenBoost, clickPosition);
+            }
         }
 
         public void AddGold(double amount)

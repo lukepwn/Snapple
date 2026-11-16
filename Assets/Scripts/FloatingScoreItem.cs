@@ -20,6 +20,8 @@ namespace Snapple.Juice
         private float elapsed = 0f;
         private bool isAnimating = false;
 
+        private Color baseColor = new Color(1f, 0.85f, 0.25f, 1f);
+
         private void Awake()
         {
             EnsureReferences();
@@ -43,9 +45,17 @@ namespace Snapple.Juice
 
         public void Spawn(Vector2 screenPosition, int amount)
         {
+            Spawn(screenPosition, amount, baseColor);
+        }
+
+        public void Spawn(Vector2 screenPosition, int amount, Color color)
+        {
             EnsureReferences();
 
             if (rectTransform == null || label == null) return;
+
+            baseColor = color;
+            label.color = color;
 
             rectTransform.position = screenPosition;
             startPos = rectTransform.anchoredPosition;
@@ -104,7 +114,7 @@ namespace Snapple.Juice
 
             // Alpha: Solid during pop, then clean fade to transparent
             float alpha = t < 0.5f ? 1f : Mathf.Lerp(1f, 0f, (t - 0.5f) / 0.5f);
-            Color c = label.color;
+            Color c = baseColor;
             c.a = alpha;
             label.color = c;
         }

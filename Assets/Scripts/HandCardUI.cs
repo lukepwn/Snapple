@@ -15,10 +15,7 @@ namespace Snapple.Juice
     public class HandCardUI : MonoBehaviour,
         IPointerClickHandler,
         IPointerDownHandler,
-        IPointerUpHandler,
-        IBeginDragHandler,
-        IDragHandler,
-        IEndDragHandler
+        IPointerUpHandler
     {
         [Header("UI References")]
         [SerializeField] private RectTransform rectTransform;
@@ -53,11 +50,13 @@ namespace Snapple.Juice
 
         // Interaction state
         private bool isPressed = false;
-        private bool wasDragged = false;
         private bool isSleeping = false;
 
-        private readonly Color focusedBorderColor = new Color(0.75f, 0.52f, 0.98f, 1f);
-        private readonly Color unfocusedBorderColor = new Color(0.28f, 0.33f, 0.41f, 1f);
+        private Color focusedBorderColor = new Color(1f, 0.85f, 0.25f, 1f);
+        private Color unfocusedBorderColor = new Color(0.20f, 0.25f, 0.33f, 1f);
+        private Color slotTagColor = new Color(0.25f, 0.85f, 0.75f, 1f);
+        private Color cardBgColor = new Color(0.10f, 0.13f, 0.18f, 0.98f);
+        private bool isCurrentlyFocused = false;
 
         private const float SettleEpsilonPos = 0.001f;
         private const float SettleEpsilonRot = 0.01f;
@@ -106,12 +105,28 @@ namespace Snapple.Juice
             }
         }
 
+        public void SetThemeColors(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg)
+        {
+            focusedBorderColor = focusedBorder;
+            unfocusedBorderColor = unfocusedBorder;
+            slotTagColor = slotTag;
+            cardBgColor = cardBg;
+
+            Image bg = GetComponent<Image>();
+            if (bg != null) bg.color = cardBgColor;
+
+            if (slotNumberText != null) slotNumberText.color = slotTagColor;
+            if (cardBorder != null) cardBorder.color = isCurrentlyFocused ? focusedBorderColor : unfocusedBorderColor;
+            if (statusText != null) statusText.color = isCurrentlyFocused ? focusedBorderColor : unfocusedBorderColor;
+        }
+
         public void SetTargetState(Vector2 targetPos, float targetRot, Vector3 scale, bool isFocused, int siblingIndex = -1, bool instantSnap = false)
         {
             targetPosition = targetPos;
             targetRotationZ = targetRot;
             targetBaseScale = scale;
             targetScale = isPressed ? targetBaseScale * 0.94f : targetBaseScale;
+            isCurrentlyFocused = isFocused;
 
             if (siblingIndex >= 0)
             {
@@ -217,7 +232,6 @@ namespace Snapple.Juice
         public void OnPointerDown(PointerEventData eventData)
         {
             isPressed = true;
-            wasDragged = false;
             targetScale = targetBaseScale * 0.94f;
             isSleeping = false;
 
@@ -235,25 +249,7 @@ namespace Snapple.Juice
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (wasDragged) return;
             onClickCallback?.Invoke(this);
-        }
-
-        public void OnBeginDrag(PointerEventData eventData)
-        {
-            wasDragged = true;
-            CardHandController.Instance?.OnCardBeginDrag(eventData);
-        }
-
-        public void OnDrag(PointerEventData eventData)
-        {
-            wasDragged = true;
-            CardHandController.Instance?.OnCardDrag(eventData);
-        }
-
-        public void OnEndDrag(PointerEventData eventData)
-        {
-            CardHandController.Instance?.OnCardEndDrag(eventData);
         }
 
         public Vector2 CurrentPosition => currentPosition;

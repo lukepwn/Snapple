@@ -1,0 +1,197 @@
+using System;
+using UnityEngine;
+
+namespace Snapple.Juice
+{
+    /// <summary>
+    /// Immutable-by-convention palette describing one purchasable/equippable look for the whole game.
+    /// Preset index 0 reproduces the original factory styling exactly.
+    /// </summary>
+    [Serializable]
+    public sealed class SkinPreset
+    {
+        public string id;
+        public string displayName;
+        public string description;
+
+        [Header("Split Swatch Colors")]
+        public Color primary;
+        public Color secondary;
+        public Color tertiary;
+
+        [Header("Surfaces")]
+        public Color background;
+        public Color surface;
+        public Color pill;
+        public Color boostPill;
+        public Color navBar;
+
+        [Header("Tab Buttons")]
+        public Color activeTab;
+        public Color activeTabPressed;
+        public Color inactiveTab;
+        public Color inactiveTabPressed;
+        public Color inactiveText;
+
+        [Header("Action Buttons")]
+        public Color dispenserBody;
+        public Color dispenserPressed;
+        public Color dispenserShadow;
+        public Color unlockBody;
+        public Color unlockPressed;
+        public Color unlockShadow;
+
+        [Header("Particles")]
+        public Color burstA;
+        public Color burstB;
+
+        [Header("Main Tapper Button")]
+        public Color tapperBody;
+        public Color tapperShadow;
+        public Color tapperHighlight;
+        public Color durabilityFill;
+
+        [Header("Crack & Fractures")]
+        public Color crackColor;
+
+        [Header("Floating Scores")]
+        public Color floatingScoreNormal;
+        public Color floatingScoreCrit;
+
+        [Header("Card Hand (Tab 3)")]
+        public Color cardFocusedBorder;
+        public Color cardUnfocusedBorder;
+        public Color cardSlotTag;
+        public Color cardBackground;
+    }
+
+    /// <summary>
+    /// Built-in skin catalogue. Index 0 is the original game look; 1 and 2 are alternates.
+    /// </summary>
+    public static class SkinPresets
+    {
+        public const int Count = 3;
+
+        public static SkinPreset[] CreateDefaults()
+        {
+            return new SkinPreset[]
+            {
+                new SkinPreset
+                {
+                    id = "obsidian_gold",
+                    displayName = "Obsidian & Gold",
+                    description = "The original factory look: deep slate with cyan and gold.",
+                    primary = new Color(0.25f, 0.85f, 0.75f, 1f),
+                    secondary = new Color(1f, 0.85f, 0.25f, 1f),
+                    tertiary = new Color(0.75f, 0.52f, 0.98f, 1f),
+                    background = new Color(0.06f, 0.08f, 0.11f, 1f),
+                    surface = new Color(0.10f, 0.13f, 0.18f, 0.95f),
+                    pill = new Color(0.12f, 0.16f, 0.22f, 0.9f),
+                    boostPill = new Color(0.9f, 0.65f, 0.1f, 1f),
+                    navBar = new Color(0.08f, 0.10f, 0.14f, 0.98f),
+                    activeTab = new Color(0.18f, 0.24f, 0.32f, 1f),
+                    activeTabPressed = new Color(0.24f, 0.32f, 0.42f, 1f),
+                    inactiveTab = new Color(0.08f, 0.10f, 0.14f, 0.6f),
+                    inactiveTabPressed = new Color(0.14f, 0.18f, 0.24f, 0.85f),
+                    inactiveText = new Color(0.48f, 0.56f, 0.66f, 1f),
+                    dispenserBody = new Color(0.92f, 0.60f, 0.12f, 1f),
+                    dispenserPressed = new Color(1f, 0.75f, 0.25f, 1f),
+                    dispenserShadow = new Color(0.48f, 0.28f, 0.04f, 1f),
+                    unlockBody = new Color(0.55f, 0.22f, 0.85f, 1f),
+                    unlockPressed = new Color(0.67f, 0.34f, 0.97f, 1f),
+                    unlockShadow = new Color(0.30f, 0.10f, 0.48f, 1f),
+                    burstA = new Color(1f, 0.85f, 0.2f, 1f),
+                    burstB = new Color(1f, 0.45f, 0.1f, 1f),
+                    tapperBody = new Color(0.25f, 0.85f, 0.75f, 1f),
+                    tapperShadow = new Color(0.06f, 0.24f, 0.21f, 1f),
+                    tapperHighlight = new Color(0.40f, 0.92f, 0.83f, 0.90f),
+                    durabilityFill = new Color(1f, 0.85f, 0.25f, 1f),
+                    crackColor = new Color(1f, 0.95f, 0.75f, 0.95f),
+                    floatingScoreNormal = new Color(1f, 0.85f, 0.25f, 1f),
+                    floatingScoreCrit = new Color(0.25f, 0.85f, 0.75f, 1f),
+                    cardFocusedBorder = new Color(1f, 0.85f, 0.25f, 1f),
+                    cardUnfocusedBorder = new Color(0.20f, 0.25f, 0.33f, 1f),
+                    cardSlotTag = new Color(0.25f, 0.85f, 0.75f, 1f),
+                    cardBackground = new Color(0.10f, 0.13f, 0.18f, 0.98f)
+                },
+                new SkinPreset
+                {
+                    id = "neon_synthwave",
+                    displayName = "Neon Synthwave",
+                    description = "Retro night drive: hot magenta against laser cyan.",
+                    primary = new Color(1f, 0.17f, 0.52f, 1f),
+                    secondary = new Color(0f, 0.95f, 1f, 1f),
+                    tertiary = new Color(0.70f, 0.45f, 1f, 1f),
+                    background = new Color(0.07f, 0.035f, 0.11f, 1f),
+                    surface = new Color(0.15f, 0.07f, 0.22f, 0.95f),
+                    pill = new Color(0.18f, 0.08f, 0.26f, 0.9f),
+                    boostPill = new Color(0f, 0.85f, 0.92f, 1f),
+                    navBar = new Color(0.10f, 0.045f, 0.16f, 0.98f),
+                    activeTab = new Color(0.32f, 0.09f, 0.36f, 1f),
+                    activeTabPressed = new Color(0.45f, 0.14f, 0.50f, 1f),
+                    inactiveTab = new Color(0.10f, 0.045f, 0.16f, 0.6f),
+                    inactiveTabPressed = new Color(0.20f, 0.09f, 0.28f, 0.85f),
+                    inactiveText = new Color(0.62f, 0.45f, 0.75f, 1f),
+                    dispenserBody = new Color(1f, 0.17f, 0.52f, 1f),
+                    dispenserPressed = new Color(1f, 0.40f, 0.68f, 1f),
+                    dispenserShadow = new Color(0.50f, 0.05f, 0.26f, 1f),
+                    unlockBody = new Color(0f, 0.75f, 0.85f, 1f),
+                    unlockPressed = new Color(0.20f, 0.90f, 1f, 1f),
+                    unlockShadow = new Color(0f, 0.35f, 0.45f, 1f),
+                    burstA = new Color(1f, 0.17f, 0.52f, 1f),
+                    burstB = new Color(0f, 0.95f, 1f, 1f),
+                    tapperBody = new Color(1f, 0.17f, 0.52f, 1f),
+                    tapperShadow = new Color(0.48f, 0.05f, 0.25f, 1f),
+                    tapperHighlight = new Color(0f, 0.95f, 1f, 0.85f),
+                    durabilityFill = new Color(0f, 0.95f, 1f, 1f),
+                    crackColor = new Color(0f, 0.95f, 1f, 0.95f),
+                    floatingScoreNormal = new Color(0f, 0.95f, 1f, 1f),
+                    floatingScoreCrit = new Color(1f, 0.17f, 0.52f, 1f),
+                    cardFocusedBorder = new Color(1f, 0.17f, 0.52f, 1f),
+                    cardUnfocusedBorder = new Color(0.32f, 0.15f, 0.42f, 1f),
+                    cardSlotTag = new Color(0f, 0.95f, 1f, 1f),
+                    cardBackground = new Color(0.15f, 0.07f, 0.22f, 0.98f)
+                },
+                new SkinPreset
+                {
+                    id = "cyberpunk_overdrive",
+                    displayName = "Cyberpunk Overdrive",
+                    description = "Midnight plum void with electric canary yellow and laser cyan.",
+                    primary = new Color(1f, 0.90f, 0f, 1f),
+                    secondary = new Color(0f, 0.94f, 1f, 1f),
+                    tertiary = new Color(1f, 0f, 0.33f, 1f),
+                    background = new Color(0.043f, 0.031f, 0.075f, 1f),
+                    surface = new Color(0.086f, 0.063f, 0.149f, 0.95f),
+                    pill = new Color(0.11f, 0.08f, 0.18f, 0.9f),
+                    boostPill = new Color(1f, 0.90f, 0f, 1f),
+                    navBar = new Color(0.055f, 0.035f, 0.09f, 0.98f),
+                    activeTab = new Color(0.25f, 0.15f, 0.35f, 1f),
+                    activeTabPressed = new Color(0.35f, 0.20f, 0.48f, 1f),
+                    inactiveTab = new Color(0.07f, 0.045f, 0.11f, 0.6f),
+                    inactiveTabPressed = new Color(0.14f, 0.09f, 0.20f, 0.85f),
+                    inactiveText = new Color(0.65f, 0.50f, 0.75f, 1f),
+                    dispenserBody = new Color(1f, 0.90f, 0f, 1f),
+                    dispenserPressed = new Color(1f, 0.95f, 0.4f, 1f),
+                    dispenserShadow = new Color(0.50f, 0.42f, 0f, 1f),
+                    unlockBody = new Color(1f, 0f, 0.33f, 1f),
+                    unlockPressed = new Color(1f, 0.25f, 0.50f, 1f),
+                    unlockShadow = new Color(0.50f, 0f, 0.16f, 1f),
+                    burstA = new Color(1f, 0.90f, 0f, 1f),
+                    burstB = new Color(0f, 0.94f, 1f, 1f),
+                    tapperBody = new Color(1f, 0.90f, 0f, 1f),
+                    tapperShadow = new Color(0.45f, 0.38f, 0f, 1f),
+                    tapperHighlight = new Color(0f, 0.94f, 1f, 0.85f),
+                    durabilityFill = new Color(0f, 0.94f, 1f, 1f),
+                    crackColor = new Color(0f, 0.94f, 1f, 0.95f),
+                    floatingScoreNormal = new Color(1f, 0.90f, 0f, 1f),
+                    floatingScoreCrit = new Color(0f, 0.94f, 1f, 1f),
+                    cardFocusedBorder = new Color(1f, 0.90f, 0f, 1f),
+                    cardUnfocusedBorder = new Color(0.28f, 0.18f, 0.38f, 1f),
+                    cardSlotTag = new Color(0f, 0.94f, 1f, 1f),
+                    cardBackground = new Color(0.086f, 0.063f, 0.149f, 0.98f)
+                }
+            };
+        }
+    }
+}
+

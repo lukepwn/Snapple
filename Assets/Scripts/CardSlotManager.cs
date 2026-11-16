@@ -20,8 +20,41 @@ namespace Snapple.Juice
         [SerializeField] private Button actionButton;
         [SerializeField] private JuicyButton actionJuicyButton;
 
-        private static readonly Color SlotUnlockActiveColor = new Color(0.55f, 0.22f, 0.85f, 1f);
-        private static readonly Color SlotUnlockDisabledColor = new Color(0.22f, 0.16f, 0.28f, 0.6f);
+        private Color slotUnlockActiveColor = new Color(0.55f, 0.22f, 0.85f, 1f);
+        private Color slotUnlockDisabledColor = new Color(0.22f, 0.16f, 0.28f, 0.6f);
+
+        public void SetThemeColors(Color normal, Color pressed, Color shadow)
+        {
+            slotUnlockActiveColor = normal;
+            slotUnlockDisabledColor = new Color(normal.r * 0.35f, normal.g * 0.35f, normal.b * 0.35f, 0.6f);
+
+            if (actionJuicyButton != null)
+            {
+                actionJuicyButton.SetPressedColor(pressed);
+                actionJuicyButton.SetShadowColor(shadow);
+            }
+            UpdateUI();
+        }
+
+        private void OnEnable()
+        {
+            SkinManager.SkinApplied += HandleSkinApplied;
+            if (SkinManager.Instance != null && SkinManager.Instance.ActivePreset != null)
+            {
+                HandleSkinApplied(SkinManager.Instance.ActivePreset, false);
+            }
+        }
+
+        private void OnDisable()
+        {
+            SkinManager.SkinApplied -= HandleSkinApplied;
+        }
+
+        private void HandleSkinApplied(SkinPreset preset, bool userInitiated)
+        {
+            if (preset == null) return;
+            SetThemeColors(preset.unlockBody, preset.unlockPressed, preset.unlockShadow);
+        }
 
         private void Awake()
         {
@@ -83,7 +116,7 @@ namespace Snapple.Juice
             {
                 if (buttonLabel != null)
                 {
-                    buttonLabel.SetText("MAX SLOTS UNLOCKED (5/5)");
+                    buttonLabel.SetText("HAND FULL (5/5 CARDS)");
                 }
                 if (actionButton != null)
                 {
@@ -91,7 +124,7 @@ namespace Snapple.Juice
                 }
                 if (actionJuicyButton != null)
                 {
-                    actionJuicyButton.SetNormalColor(SlotUnlockDisabledColor);
+                    actionJuicyButton.SetNormalColor(slotUnlockDisabledColor);
                 }
                 return;
             }
@@ -102,7 +135,7 @@ namespace Snapple.Juice
 
             if (buttonLabel != null)
             {
-                buttonLabel.SetText("UNLOCK SLOT #{0} ({1:N0} GOLD)", nextSlotNum, cost);
+                buttonLabel.SetText("ADD CARD #{0} ({1:N0} GOLD)", nextSlotNum, cost);
             }
 
             bool canAfford = ClickerGameManager.Instance != null && ClickerGameManager.Instance.CurrentGold >= cost;
@@ -114,7 +147,7 @@ namespace Snapple.Juice
 
             if (actionJuicyButton != null)
             {
-                actionJuicyButton.SetNormalColor(canAfford ? SlotUnlockActiveColor : SlotUnlockDisabledColor);
+                actionJuicyButton.SetNormalColor(canAfford ? slotUnlockActiveColor : slotUnlockDisabledColor);
             }
         }
     }

@@ -18,6 +18,14 @@ namespace Snapple.Juice
         [SerializeField] private int maxCapacity = 60;
 
         private ObjectPool<FloatingScoreItem> pool;
+        private Color normalScoreColor = new Color(1f, 0.85f, 0.25f, 1f);
+        private Color critScoreColor = new Color(0.25f, 0.85f, 0.75f, 1f);
+
+        public void SetThemeColors(Color normal, Color crit)
+        {
+            normalScoreColor = normal;
+            critScoreColor = crit;
+        }
 
         private void Awake()
         {
@@ -102,13 +110,13 @@ namespace Snapple.Juice
             }
         }
 
-        public void Spawn(Vector2 screenPosition, int amount = 1)
+        public void Spawn(Vector2 screenPosition, int amount = 1, bool isCrit = false)
         {
             if (pool == null) return;
             FloatingScoreItem item = pool.Get();
             if (item != null)
             {
-                item.Spawn(screenPosition, amount);
+                item.Spawn(screenPosition, amount, isCrit ? critScoreColor : normalScoreColor);
             }
         }
     }

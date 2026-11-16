@@ -113,6 +113,38 @@ namespace Snapple.Juice
             }
 #endif
         }
+
+        /// <summary>
+        /// Heavy, resonant haptic impulse for target shatter explosions and major jackpots.
+        /// </summary>
+        public static void TriggerHeavyImpact()
+        {
+            if (!isInitialized) Initialize();
+
+#if UNITY_IOS && !UNITY_EDITOR
+            Handheld.Vibrate();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            if (vibrator == null) return;
+            try
+            {
+                if (apiLevel >= 26 && vibrationEffectClass != null)
+                {
+                    using (var effect = vibrationEffectClass.CallStatic<AndroidJavaObject>("createOneShot", 65L, 255))
+                    {
+                        vibrator.Call("vibrate", effect);
+                    }
+                }
+                else
+                {
+                    vibrator.Call("vibrate", 65L);
+                }
+            }
+            catch
+            {
+                // Fallback graceful silence
+            }
+#endif
+        }
     }
 }
 
