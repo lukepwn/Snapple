@@ -26,6 +26,8 @@ namespace Snapple.Juice
         private double currentCost;
         private int totalRolls = 0;
         private float accumulatedCritBonus = 0f;
+        private string costHexColor = "ffd940";
+        private string costTextFormat = "MASH BUY!\n<size=22><color=#ffd940>{0:N0} GOLD</color></size>";
 
         // Cached Colors to prevent allocations
         private readonly Color baseGoldBg = new Color(0.12f, 0.82f, 0.74f, 0.95f);
@@ -50,6 +52,36 @@ namespace Snapple.Juice
             Instance = this;
 
             currentCost = baseCost;
+            UpdateUI();
+        }
+
+        private void OnEnable()
+        {
+            SkinManager.SkinApplied += HandleSkinApplied;
+            if (SkinManager.Instance != null && SkinManager.Instance.ActivePreset != null)
+            {
+                HandleSkinApplied(SkinManager.Instance.ActivePreset, false);
+            }
+        }
+
+        private void OnDisable()
+        {
+            SkinManager.SkinApplied -= HandleSkinApplied;
+        }
+
+        private void HandleSkinApplied(SkinPreset preset, bool userInitiated)
+        {
+            if (preset == null) return;
+            SetThemeColors(preset.primary, preset.secondary, preset.tertiary, preset.surface);
+        }
+
+        public void SetThemeColors(Color primary, Color secondary, Color tertiary, Color surface)
+        {
+            costHexColor = ColorUtility.ToHtmlStringRGB(secondary);
+            costTextFormat = $"MASH BUY!\n<size=22><color=#{costHexColor}>{{0:N0}} GOLD</color></size>";
+            if (rollsSummaryText != null) rollsSummaryText.color = primary;
+            if (bankedChargesText != null) bankedChargesText.color = secondary;
+            if (critBonusText != null) critBonusText.color = tertiary;
             UpdateUI();
         }
 
@@ -146,7 +178,7 @@ namespace Snapple.Juice
         {
             if (costText != null)
             {
-                costText.SetText("MASH BUY!\n<size=22><color=#fff0b0>{0:N0} GOLD</color></size>", (long)currentCost);
+                costText.SetText(costTextFormat, (long)currentCost);
             }
 
             if (rollsSummaryText != null)
@@ -161,7 +193,8 @@ namespace Snapple.Juice
 
             if (critBonusText != null)
             {
-                critBonusText.SetText("+{0:F1}% Crit", accumulatedCritBonus);
+                float totalCritPercent = ClickerGameManager.Instance != null ? ClickerGameManager.Instance.CritChance * 100f : (5f + accumulatedCritBonus);
+                critBonusText.SetText("+{0:F1}% Crit ({1:F1}%)", accumulatedCritBonus, totalCritPercent);
             }
         }
     }

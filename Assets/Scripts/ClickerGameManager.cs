@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Snapple.Juice
 {
@@ -21,6 +22,7 @@ namespace Snapple.Juice
         [SerializeField] private TextMeshProUGUI baseGPCText;
         [SerializeField] private TextMeshProUGUI goldenChargesText;
         [SerializeField] private GameObject goldenChargeBadge;
+        [SerializeField] private Image goldenChargeBackground;
 
         [Header("Juice Polish")]
         [SerializeField] private float scorePunchScale = 1.18f;
@@ -36,6 +38,13 @@ namespace Snapple.Juice
 
         private Vector3 currentScoreScale = Vector3.one;
         private Vector3 scoreScaleVelocity = Vector3.zero;
+        private float chargeBadgeScale = 1f;
+        private float chargeBadgeScaleVelocity = 0f;
+
+        private Color activeChargeBgColor = new Color(0.9f, 0.65f, 0.1f, 1f);
+        private Color activeChargeTextColor = new Color(0.08f, 0.08f, 0.1f, 1f);
+        private Color dormantChargeBgColor = new Color(0.12f, 0.16f, 0.22f, 0.9f);
+        private Color dormantChargeTextColor = new Color(0.58f, 0.66f, 0.76f, 0.9f);
 
         private void Awake()
         {
@@ -51,6 +60,11 @@ namespace Snapple.Juice
                 scoreContainer = scoreText.GetComponent<RectTransform>();
             }
 
+            if (goldenChargeBackground == null && goldenChargeBadge != null)
+            {
+                goldenChargeBackground = goldenChargeBadge.GetComponent<Image>();
+            }
+
             UpdateDisplay();
         }
 
@@ -61,15 +75,26 @@ namespace Snapple.Juice
 
         private void Update()
         {
-            if (scoreContainer == null) return;
-
-            // Spring return for score punch
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f);
-            Vector3 displacement = currentScoreScale - Vector3.one;
-            Vector3 springForce = -springStiffness * displacement - springDamping * scoreScaleVelocity;
-            scoreScaleVelocity += springForce * dt;
-            currentScoreScale += scoreScaleVelocity * dt;
-            scoreContainer.localScale = currentScoreScale;
+
+            if (scoreContainer != null)
+            {
+                // Spring return for score punch
+                Vector3 displacement = currentScoreScale - Vector3.one;
+                Vector3 springForce = -springStiffness * displacement - springDamping * scoreScaleVelocity;
+                scoreScaleVelocity += springForce * dt;
+                currentScoreScale += scoreScaleVelocity * dt;
+                scoreContainer.localScale = currentScoreScale;
+            }
+
+            if (goldenChargeBadge != null && (Mathf.Abs(chargeBadgeScale - 1f) > 0.001f || Mathf.Abs(chargeBadgeScaleVelocity) > 0.001f))
+            {
+                float disp = chargeBadgeScale - 1f;
+                float force = -springStiffness * disp - springDamping * chargeBadgeScaleVelocity;
+                chargeBadgeScaleVelocity += force * dt;
+                chargeBadgeScale += chargeBadgeScaleVelocity * dt;
+                goldenChargeBadge.transform.localScale = new Vector3(chargeBadgeScale, chargeBadgeScale, 1f);
+            }
         }
 
         /// <summary>
@@ -77,35 +102,40 @@ namespace Snapple.Juice
         /// </summary>
         public void OnMainButtonClicked(Vector3 clickPosition)
         {
-            long earned = baseGoldPerClick;
-            bool isGoldenBoost = false;
-            bool isCrit = false;
-
-            if (activeGoldenCharges > 0)
+            bool isGoldenBoost = activeGoldenCharges > 0;
+            if (isGoldenBoost)
             {
                 activeGoldenCharges--;
-                earned = baseGoldPerClick * 5;
-                isGoldenBoost = true;
-            }
-            else if (UnityEngine.Random.value < critChance)
-            {
-                earned = (long)(baseGoldPerClick * critMultiplier);
-                isCrit = true;
             }
 
+            bool isCrit = UnityEngine.Random.value < critChance;
+
+            long multiplier = (isGoldenBoost ? 5L : 1L) * (isCrit ? (long)critMultiplier : 1L);
+
+            long earned = baseGoldPerClick * multiplier;
             currentGold += earned;
             PunchScore();
             UpdateDisplay();
             OnStateChanged?.Invoke();
 
-            // Multi-sensory feedback
-            if (isCrit)
+            // Multi-sensory feedback adhering to Anti-Slop Mobile Standards
+            if (isCrit || isGoldenBoost)
             {
                 JuicyAudioManager.Instance?.PlayGoldenHarvest();
             }
 
+            if (isCrit)
+            {
+                if (isGoldenBoost) MobileHaptics.TriggerHeavyImpact();
+                else MobileHaptics.TriggerMediumImpact();
+            }
+            else
+            {
+                MobileHaptics.TriggerLightImpact();
+            }
+
             JuicyParticleController.Instance?.PlayBurst(clickPosition);
-            FloatingScorePool.Instance?.Spawn(clickPosition, (int)earned, isCrit);
+            FloatingScorePool.Instance?.Spawn(clickPosition, earned, isCrit);
 
             // Apply direct damage to the destructible target (scaled by earned gold / power)
             if (DestructibleTargetController.Instance != null)
@@ -136,8 +166,18 @@ namespace Snapple.Juice
         {
             if (charges <= 0) return;
             activeGoldenCharges += charges;
+            chargeBadgeScale = 1.18f;
+            chargeBadgeScaleVelocity = 0f;
             UpdateDisplay();
             OnStateChanged?.Invoke();
+        }
+
+        /// <summary>Updates the active and dormant colors used by the persistent charges pill.</summary>
+        public void ApplyChargeColors(Color activeBg, Color dormantBg)
+        {
+            activeChargeBgColor = activeBg;
+            dormantChargeBgColor = dormantBg;
+            UpdateDisplay();
         }
 
         public void AddCritChance(float amount)
@@ -173,14 +213,22 @@ namespace Snapple.Juice
                 baseGPCText.SetText("+{0}", baseGoldPerClick);
             }
 
-            if (goldenChargesText != null)
+            bool hasCharges = activeGoldenCharges > 0;
+
+            if (goldenChargeBadge != null && !goldenChargeBadge.activeSelf)
             {
-                goldenChargesText.SetText("{0} left", activeGoldenCharges);
+                goldenChargeBadge.SetActive(true);
             }
 
-            if (goldenChargeBadge != null)
+            if (goldenChargesText != null)
             {
-                goldenChargeBadge.SetActive(activeGoldenCharges > 0);
+                goldenChargesText.SetText("5X \u00B7 {0}", activeGoldenCharges);
+                goldenChargesText.color = hasCharges ? activeChargeTextColor : dormantChargeTextColor;
+            }
+
+            if (goldenChargeBackground != null)
+            {
+                goldenChargeBackground.color = hasCharges ? activeChargeBgColor : dormantChargeBgColor;
             }
         }
 

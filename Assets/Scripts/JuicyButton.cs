@@ -17,6 +17,8 @@ namespace Snapple.Juice
         [SerializeField] private bool isMainClickerButton = false;
         [SerializeField] private bool playClickAudio = true;
         [SerializeField] private bool triggerParticles = false;
+        [SerializeField] private bool animateSpring = true;
+        [SerializeField] private bool isEditMode = false;
 
         [Header("Transforms & Bevels")]
         [SerializeField] private RectTransform buttonBody;
@@ -64,8 +66,43 @@ namespace Snapple.Juice
             }
         }
 
+        private void OnEnable()
+        {
+            ResetSpringState();
+        }
+
+        private void ResetSpringState()
+        {
+            targetShadowY = shadowRestOffset;
+            currentShadowY = shadowRestOffset;
+            shadowVelocity = 0f;
+
+            targetScale = Vector3.one;
+            currentScale = Vector3.one;
+            scaleVelocity = Vector3.zero;
+
+            if (buttonBody != null)
+            {
+                buttonBody.localScale = Vector3.one;
+            }
+
+            if (buttonShadow != null)
+            {
+                Vector2 shadowPos = buttonShadow.anchoredPosition;
+                shadowPos.y = shadowRestOffset;
+                buttonShadow.anchoredPosition = shadowPos;
+            }
+
+            if (buttonGraphic != null)
+            {
+                buttonGraphic.color = normalColor;
+            }
+        }
+
         private void Update()
         {
+            if (!animateSpring) return;
+
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f);
 
             // Damped harmonic spring physics for scale
@@ -94,8 +131,11 @@ namespace Snapple.Juice
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            targetScale = pressedScale;
-            targetShadowY = shadowDepressedOffset;
+            if (animateSpring)
+            {
+                targetScale = pressedScale;
+                targetShadowY = shadowDepressedOffset;
+            }
 
             if (buttonGraphic != null)
             {
@@ -113,20 +153,25 @@ namespace Snapple.Juice
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            targetScale = Vector3.one;
-            targetShadowY = shadowRestOffset;
+            if (animateSpring)
+            {
+                targetScale = Vector3.one;
+                targetShadowY = shadowRestOffset;
+
+                // Apply elastic overshoot impulse to velocity for snappy spring release
+                scaleVelocity += new Vector3(-1.8f, 2.8f, 0f);
+            }
 
             if (buttonGraphic != null)
             {
                 buttonGraphic.color = normalColor;
             }
-
-            // Apply elastic overshoot impulse to velocity for snappy spring release
-            scaleVelocity += new Vector3(-1.8f, 2.8f, 0f);
         }
 
         public void OnPointerClick(PointerEventData eventData)
         {
+            if (isEditMode) return;
+
             Vector3 clickPos = transform.position;
 
             if (triggerParticles && JuicyParticleController.Instance != null)
@@ -142,6 +187,8 @@ namespace Snapple.Juice
             onClick?.Invoke();
         }
 
+        public bool IsEditMode => isEditMode;
+        public void SetEditMode(bool editing) => isEditMode = editing;
         public void SetMainClicker(bool isMain) => isMainClickerButton = isMain;
         public void SetNormalColor(Color c) { normalColor = c; if (buttonGraphic != null) buttonGraphic.color = c; }
         public void SetPressedColor(Color c) => pressedColor = c;

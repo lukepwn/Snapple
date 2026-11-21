@@ -19,6 +19,10 @@ namespace Snapple.Juice
         [SerializeField] private AudioClip cardSnapClip;
         [SerializeField] private AudioClip slotUnlockClip;
         [SerializeField] private AudioClip shatterCrashClip;
+        [SerializeField] private AudioClip cowPopClip;
+        [SerializeField] private AudioClip pigletSqueakClip;
+        [SerializeField] private AudioClip gooseHonkClip;
+        [SerializeField] private AudioClip sheepBaaClip;
 
         [Header("Juice Parameters")]
         [Range(0.01f, 0.2f)]
@@ -50,6 +54,10 @@ namespace Snapple.Juice
             if (cardSnapClip == null) cardSnapClip = GenerateProceduralCardSnapClip();
             if (slotUnlockClip == null) slotUnlockClip = GenerateProceduralSlotUnlockClip();
             if (shatterCrashClip == null) shatterCrashClip = GenerateProceduralShatterClip();
+            if (cowPopClip == null) cowPopClip = GenerateProceduralCowPopClip();
+            if (pigletSqueakClip == null) pigletSqueakClip = GenerateProceduralPigletSqueakClip();
+            if (gooseHonkClip == null) gooseHonkClip = GenerateProceduralGooseHonkClip();
+            if (sheepBaaClip == null) sheepBaaClip = GenerateProceduralSheepBaaClip();
         }
 
         private void OnDestroy()
@@ -172,6 +180,43 @@ namespace Snapple.Juice
                 src.pitch = 1.0f + Random.Range(-0.05f, 0.05f);
                 src.volume = 0.95f;
                 src.PlayOneShot(goldenChimeClip);
+            }
+        }
+
+        /// <summary>
+        /// Plays acoustic pop/chirp tailored to the current species (Cow, Piglet, Goose, Sheep).
+        /// </summary>
+        public void PlayCreaturePop(int speciesIndex)
+        {
+            AudioClip targetClip = cowPopClip;
+            float pitchMod = 1.0f;
+
+            switch (speciesIndex % 4)
+            {
+                case 1:
+                    targetClip = pigletSqueakClip != null ? pigletSqueakClip : cowPopClip;
+                    pitchMod = 1.15f;
+                    break;
+                case 2:
+                    targetClip = gooseHonkClip != null ? gooseHonkClip : cowPopClip;
+                    pitchMod = 0.95f;
+                    break;
+                case 3:
+                    targetClip = sheepBaaClip != null ? sheepBaaClip : cowPopClip;
+                    pitchMod = 1.05f;
+                    break;
+                default:
+                    targetClip = cowPopClip;
+                    pitchMod = 1.0f;
+                    break;
+            }
+
+            if (targetClip != null)
+            {
+                AudioSource src = GetAvailableSource();
+                src.pitch = pitchMod * (1.0f + Random.Range(-0.04f, 0.04f));
+                src.volume = 0.85f;
+                src.PlayOneShot(targetClip);
             }
         }
 
@@ -349,6 +394,98 @@ namespace Snapple.Juice
             }
 
             AudioClip clip = AudioClip.Create("ProceduralShatter", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateProceduralCowPopClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.11f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 14f);
+                // Warm sine chirp upward (300Hz -> 820Hz)
+                float freq = Mathf.Lerp(300f, 820f, Mathf.Sqrt(progress));
+                samples[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * env * 0.9f;
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralCowPop", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateProceduralPigletSqueakClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.09f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 18f);
+                float freq = Mathf.Lerp(520f, 1150f, progress);
+                // Band-limited sawtooth approximation
+                float wave = Mathf.Sin(2f * Mathf.PI * freq * t) + 0.35f * Mathf.Sin(4f * Mathf.PI * freq * t);
+                samples[i] = Mathf.Clamp(wave * env * 0.7f, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralPigletSqueak", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateProceduralGooseHonkClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.12f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 10f);
+                float freq = Mathf.Lerp(440f, 320f, progress);
+                // Square wave approximation with odd harmonics
+                float wave = Mathf.Sin(2f * Mathf.PI * freq * t) + 0.33f * Mathf.Sin(6f * Mathf.PI * freq * t);
+                samples[i] = Mathf.Clamp(wave * env * 0.75f, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralGooseHonk", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private AudioClip GenerateProceduralSheepBaaClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.15f;
+            int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = t / duration;
+                float env = Mathf.Exp(-progress * 8f);
+                // Vibrato modulation
+                float vibrato = Mathf.Sin(2f * Mathf.PI * 18f * t) * 25f;
+                float freq = 360f + vibrato;
+                float wave = Mathf.Sin(2f * Mathf.PI * freq * t) + 0.25f * Mathf.Sin(4f * Mathf.PI * freq * t);
+                samples[i] = Mathf.Clamp(wave * env * 0.8f, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("ProceduralSheepBaa", sampleCount, 1, sampleRate, false);
             clip.SetData(samples, 0);
             return clip;
         }

@@ -39,8 +39,11 @@ namespace Snapple.Juice
         [SerializeField] private JuicyButton targetJuicyButton;
         [SerializeField] private Image targetHighlightGraphic;
         [SerializeField] private TextMeshProUGUI buttonCenterLabel;
+        [SerializeField] private ZeroGCreatureChamberController creatureChamber;
 
-        [Header("Reward Message (fixed spot, non-blocking)")]
+        [Header("Reward Banner (chamber top-left, non-blocking)")]
+        [SerializeField] private CanvasGroup rewardToastGroup;
+        [SerializeField] private Image rewardToastBg;
         [SerializeField] private TextMeshProUGUI rewardToastText;
         [SerializeField] private float toastHoldSeconds = 3.0f;
         [SerializeField] private float toastFadeSeconds = 0.6f;
@@ -147,9 +150,25 @@ namespace Snapple.Juice
                 durabilityFillRect.anchorMax = new Vector2(1f, 1f);
             }
 
+            if (rewardToastBg != null)
+            {
+                rewardToastBg.raycastTarget = false;
+            }
+
             if (rewardToastText != null)
             {
                 rewardToastText.raycastTarget = false;
+            }
+
+            if (rewardToastGroup != null)
+            {
+                rewardToastGroup.alpha = 0f;
+                rewardToastGroup.blocksRaycasts = false;
+                rewardToastGroup.interactable = false;
+                rewardToastGroup.gameObject.SetActive(false);
+            }
+            else if (rewardToastText != null)
+            {
                 rewardToastText.gameObject.SetActive(false);
             }
 
@@ -165,6 +184,11 @@ namespace Snapple.Juice
                     Transform hl = targetBodyTransform.Find("HighlightRing");
                     if (hl != null) targetHighlightGraphic = hl.GetComponent<Image>();
                 }
+            }
+
+            if (creatureChamber == null)
+            {
+                creatureChamber = GetComponentInChildren<ZeroGCreatureChamberController>();
             }
 
             SetupProceduralCrackSprites();
@@ -233,6 +257,11 @@ namespace Snapple.Juice
             currentIntegrity = Math.Max(0.0, currentIntegrity - damage);
             OnTargetDamaged?.Invoke();
 
+            if (creatureChamber != null)
+            {
+                creatureChamber.OnDamageApplied(damage, currentIntegrity, maxIntegrity, clickPosition);
+            }
+
             UpdateCrackVisuals();
             UpdateHUDDisplay();
 
@@ -273,6 +302,11 @@ namespace Snapple.Juice
             // 3. Reward message goes to a fixed spot away from the button (never covers taps)
             ShowRewardToast(bounty, charges);
 
+            if (creatureChamber != null)
+            {
+                creatureChamber.OnTargetShattered();
+            }
+
             OnTargetShattered?.Invoke();
 
             // 4. Advance Tier or Loop
@@ -298,9 +332,7 @@ namespace Snapple.Juice
             maxIntegrity = CalculateTierHp(currentTierIndex, currentLoopCount);
             currentIntegrity = maxIntegrity;
 
-            TargetTierDefinition tier = tiers[currentTierIndex];
-
-            // Apply Thematic Blend: Skin base palette + Tier metallic shift & brightness
+            // Apply active SkinPreset theme colors
             ApplyThemedTargetVisuals();
 
             // Display bold crisp white TAP! text
@@ -313,6 +345,11 @@ namespace Snapple.Juice
             UpdateCrackVisuals();
             UpdateTierLabel();
             UpdateDurabilityDisplay();
+
+            if (creatureChamber != null)
+            {
+                creatureChamber.SetupTierHerd(currentTierIndex, currentLoopCount, maxIntegrity);
+            }
         }
 
         private void TriggerSpringDropIn()
@@ -322,63 +359,35 @@ namespace Snapple.Juice
             positionVelocity = new Vector2(0f, -650f);
         }
 
+        private static SkinPreset fallbackDefaultPreset;
+
         public void ApplyThemedTargetVisuals()
         {
             SkinPreset preset = SkinManager.Instance != null ? SkinManager.Instance.ActivePreset : null;
-            TargetTierDefinition tier = tiers[Mathf.Clamp(currentTierIndex, 0, tiers.Length - 1)];
-
-            Color bodyCol;
-            Color shadowCol;
-            Color highlightCol;
-            Color fillCol;
-
-            if (preset != null)
+            if (preset == null)
             {
-                // Option A (Theme-First): Tapper body & shadow always stay true to the theme!
-                bodyCol = preset.tapperBody;
-                shadowCol = preset.tapperShadow;
-
-                // Tier metallics illuminate the inner highlight ring, cracks, and durability bar
-                switch (currentTierIndex)
+                if (fallbackDefaultPreset == null)
                 {
-                    case 1: // Silver Medallion: Bright chrome silver bevel glint
-                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(0.85f, 0.92f, 1f, 1f), 0.55f);
-                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(0.85f, 0.95f, 1f, 1f), 0.50f);
-                        fillCol = new Color(0.85f, 0.92f, 1f, 1f);
-                        break;
-                    case 2: // Gilded Ingot: Radiant warm gold glint & golden bar
-                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(1f, 0.88f, 0.30f, 1f), 0.55f);
-                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(1f, 0.88f, 0.30f, 1f), 0.50f);
-                        fillCol = new Color(1f, 0.85f, 0.25f, 1f);
-                        break;
-                    case 3: // Bank Strongbox: Steel-blue armored glint
-                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(0.45f, 0.85f, 0.95f, 1f), 0.55f);
-                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(0.45f, 0.85f, 0.95f, 1f), 0.50f);
-                        fillCol = new Color(0.45f, 0.85f, 0.95f, 1f);
-                        break;
-                    case 4: // Royal Vault Core: Hyper-saturated royal violet glint
-                        highlightCol = Color.Lerp(preset.tapperHighlight, new Color(0.88f, 0.55f, 1f, 1f), 0.55f);
-                        activeCrackColor = Color.Lerp(preset.crackColor, new Color(0.88f, 0.55f, 1f, 1f), 0.50f);
-                        fillCol = new Color(0.88f, 0.55f, 1f, 1f);
-                        break;
-                    default: // Tier 0: Pure theme highlight & bar
-                        highlightCol = preset.tapperHighlight;
-                        activeCrackColor = preset.crackColor;
-                        fillCol = preset.durabilityFill;
-                        break;
+                    fallbackDefaultPreset = SkinPresets.CreateDefaults()[0];
                 }
-
-                if (rewardToastText != null)
-                {
-                    rewardToastText.color = preset.secondary;
-                }
+                preset = fallbackDefaultPreset;
             }
-            else
+
+            // Strictly follow the active theme across all tiers (never override button or bar colors per tier)
+            Color bodyCol = preset.tapperBody;
+            Color shadowCol = preset.tapperShadow;
+            Color highlightCol = preset.tapperHighlight;
+            activeCrackColor = preset.crackColor;
+            Color fillCol = new Color(0.12f, 0.88f, 0.76f, 1f);
+
+            if (rewardToastBg != null)
             {
-                bodyCol = tier.bodyColor;
-                shadowCol = tier.shadowColor;
-                highlightCol = new Color(1f, 1f, 1f, 0.20f);
-                fillCol = new Color(0.18f, 0.82f, 0.44f, 1f);
+                rewardToastBg.color = new Color(preset.surface.r, preset.surface.g, preset.surface.b, 0.92f);
+            }
+
+            if (rewardToastText != null)
+            {
+                rewardToastText.color = preset.secondary;
             }
 
             if (targetBodyGraphic != null)
@@ -450,7 +459,8 @@ namespace Snapple.Juice
 
             if (durabilityText != null)
             {
-                durabilityText.SetText("{0:0} / {1:0}", (float)currentIntegrity, (float)maxIntegrity);
+                var dual = IdleNumberFormatter.FormatDual(currentIntegrity, maxIntegrity);
+                durabilityText.SetCharArray(dual.buffer, 0, dual.length);
             }
 
             // Drive the bar width through anchors so it works without any sprite assigned
@@ -464,11 +474,23 @@ namespace Snapple.Juice
         {
             if (rewardToastText == null) return;
 
-            rewardToastText.SetText("TARGET SHATTERED!\n+{0:0} GOLD   +{1} CHARGES", (float)bounty, charges);
+            rewardToastText.SetText("TARGET SHATTERED!\n+{0:0} GOLD  \u00B7  +{1} CHARGES", (float)bounty, charges);
             toastTimer = toastHoldSeconds + toastFadeSeconds;
-            toastScale = 1.35f;
+            toastScale = 1.22f;
             toastScaleVelocity = 0f;
-            rewardToastText.gameObject.SetActive(true);
+
+            if (rewardToastGroup != null)
+            {
+                rewardToastGroup.alpha = 1f;
+                rewardToastGroup.gameObject.SetActive(true);
+            }
+            else
+            {
+                Color c = rewardToastText.color;
+                c.a = 1f;
+                rewardToastText.color = c;
+                rewardToastText.gameObject.SetActive(true);
+            }
         }
 
         private void UpdateRewardToast(float dt)
@@ -481,16 +503,30 @@ namespace Snapple.Juice
             float disp = toastScale - 1f;
             toastScaleVelocity += (-300f * disp - 14f * toastScaleVelocity) * dt;
             toastScale += toastScaleVelocity * dt;
-            rewardToastText.rectTransform.localScale = new Vector3(toastScale, toastScale, 1f);
 
             float alpha = toastTimer >= toastFadeSeconds ? 1f : Mathf.Clamp01(toastTimer / toastFadeSeconds);
-            Color c = rewardToastText.color;
-            c.a = alpha;
-            rewardToastText.color = c;
 
-            if (toastTimer <= 0f)
+            if (rewardToastGroup != null)
             {
-                rewardToastText.gameObject.SetActive(false);
+                rewardToastGroup.transform.localScale = new Vector3(toastScale, toastScale, 1f);
+                rewardToastGroup.alpha = alpha;
+
+                if (toastTimer <= 0f)
+                {
+                    rewardToastGroup.gameObject.SetActive(false);
+                }
+            }
+            else
+            {
+                rewardToastText.rectTransform.localScale = new Vector3(toastScale, toastScale, 1f);
+                Color c = rewardToastText.color;
+                c.a = alpha;
+                rewardToastText.color = c;
+
+                if (toastTimer <= 0f)
+                {
+                    rewardToastText.gameObject.SetActive(false);
+                }
             }
         }
 

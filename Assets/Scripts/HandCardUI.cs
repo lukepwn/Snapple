@@ -107,6 +107,11 @@ namespace Snapple.Juice
 
         public void SetThemeColors(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg)
         {
+            SetThemeColors(focusedBorder, unfocusedBorder, slotTag, cardBg, Color.white, new Color(0.72f, 0.78f, 0.86f, 1f));
+        }
+
+        public void SetThemeColors(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg, Color titleColor, Color descColor)
+        {
             focusedBorderColor = focusedBorder;
             unfocusedBorderColor = unfocusedBorder;
             slotTagColor = slotTag;
@@ -118,6 +123,8 @@ namespace Snapple.Juice
             if (slotNumberText != null) slotNumberText.color = slotTagColor;
             if (cardBorder != null) cardBorder.color = isCurrentlyFocused ? focusedBorderColor : unfocusedBorderColor;
             if (statusText != null) statusText.color = isCurrentlyFocused ? focusedBorderColor : unfocusedBorderColor;
+            if (cardTitleText != null) cardTitleText.color = titleColor;
+            if (cardDescText != null) cardDescText.color = descColor;
         }
 
         public void SetTargetState(Vector2 targetPos, float targetRot, Vector3 scale, bool isFocused, int siblingIndex = -1, bool instantSnap = false)

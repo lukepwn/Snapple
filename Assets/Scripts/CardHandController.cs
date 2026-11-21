@@ -47,6 +47,13 @@ namespace Snapple.Juice
         private Color currentUnfocusedBorder = new Color(0.20f, 0.25f, 0.33f, 1f);
         private Color currentSlotTag = new Color(0.25f, 0.85f, 0.75f, 1f);
         private Color currentCardBg = new Color(0.10f, 0.13f, 0.18f, 0.98f);
+        private Color currentTitleColor = Color.white;
+        private Color currentDescColor = new Color(0.72f, 0.78f, 0.86f, 1f);
+
+        private Texture2D bodyTex;
+        private Texture2D outlineTex;
+        private Sprite cardBodySprite;
+        private Sprite cardOutlineSprite;
 
         private void Awake()
         {
@@ -56,6 +63,9 @@ namespace Snapple.Juice
                 return;
             }
             Instance = this;
+
+            cardBodySprite = ProceduralUiSprites.CreateRoundedRect(64, 18f, 0f, out bodyTex);
+            cardOutlineSprite = ProceduralUiSprites.CreateRoundedRect(64, 18f, 3f, out outlineTex);
         }
 
         private void Start()
@@ -77,6 +87,8 @@ namespace Snapple.Juice
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (bodyTex != null) Destroy(bodyTex);
+            if (outlineTex != null) Destroy(outlineTex);
         }
 
         private void OnEnable()
@@ -98,15 +110,22 @@ namespace Snapple.Juice
         private void HandleSkinApplied(SkinPreset preset, bool userInitiated)
         {
             if (preset == null) return;
-            ApplyTheme(preset.cardFocusedBorder, preset.cardUnfocusedBorder, preset.cardSlotTag, preset.cardBackground);
+            ApplyTheme(preset.cardFocusedBorder, preset.cardUnfocusedBorder, preset.cardSlotTag, preset.cardBackground, Color.white, new Color(0.72f, 0.78f, 0.86f, 1f));
         }
 
         public void ApplyTheme(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg)
+        {
+            ApplyTheme(focusedBorder, unfocusedBorder, slotTag, cardBg, Color.white, new Color(0.72f, 0.78f, 0.86f, 1f));
+        }
+
+        public void ApplyTheme(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg, Color titleColor, Color descColor)
         {
             currentFocusedBorder = focusedBorder;
             currentUnfocusedBorder = unfocusedBorder;
             currentSlotTag = slotTag;
             currentCardBg = cardBg;
+            currentTitleColor = titleColor;
+            currentDescColor = descColor;
 
             if (spawnedCards != null)
             {
@@ -114,7 +133,7 @@ namespace Snapple.Juice
                 {
                     if (spawnedCards[i] != null)
                     {
-                        spawnedCards[i].SetThemeColors(focusedBorder, unfocusedBorder, slotTag, cardBg);
+                        spawnedCards[i].SetThemeColors(focusedBorder, unfocusedBorder, slotTag, cardBg, titleColor, descColor);
                     }
                 }
             }
@@ -157,9 +176,14 @@ namespace Snapple.Juice
             rt.sizeDelta = new Vector2(230, 310);
 
             UnityEngine.UI.Image bg = cardObj.GetComponent<UnityEngine.UI.Image>();
+            if (cardBodySprite != null)
+            {
+                bg.sprite = cardBodySprite;
+                bg.type = UnityEngine.UI.Image.Type.Sliced;
+            }
             bg.color = currentCardBg;
 
-            // Inner border
+            // Hollow anti-aliased 9-sliced border
             GameObject borderObj = new GameObject("Border", typeof(RectTransform), typeof(UnityEngine.UI.Image));
             borderObj.transform.SetParent(cardObj.transform, false);
             RectTransform borderRt = borderObj.GetComponent<RectTransform>();
@@ -167,6 +191,11 @@ namespace Snapple.Juice
             borderRt.anchorMax = Vector2.one;
             borderRt.sizeDelta = Vector2.zero;
             UnityEngine.UI.Image borderImg = borderObj.GetComponent<UnityEngine.UI.Image>();
+            if (cardOutlineSprite != null)
+            {
+                borderImg.sprite = cardOutlineSprite;
+                borderImg.type = UnityEngine.UI.Image.Type.Sliced;
+            }
             borderImg.color = currentUnfocusedBorder;
             borderImg.raycastTarget = false;
 
@@ -180,6 +209,7 @@ namespace Snapple.Juice
             slotTMP.alignment = TextAlignmentOptions.Center;
             slotTMP.fontSize = 20;
             slotTMP.fontStyle = FontStyles.Bold;
+            slotTMP.characterSpacing = 4f;
             slotTMP.color = currentSlotTag;
 
             // Title
@@ -190,11 +220,12 @@ namespace Snapple.Juice
             titleRt.sizeDelta = new Vector2(200, 50);
             TextMeshProUGUI titleTMP = titleObj.GetComponent<TextMeshProUGUI>();
             titleTMP.alignment = TextAlignmentOptions.Center;
-            titleTMP.fontSize = 26;
+            titleTMP.fontSize = 24;
             titleTMP.fontStyle = FontStyles.Bold;
-            titleTMP.color = Color.white;
+            titleTMP.characterSpacing = 3f;
+            titleTMP.color = currentTitleColor;
 
-            // Desc
+            // Desc (Crisp bold vector styling, no muddy text)
             GameObject descObj = new GameObject("DescText", typeof(RectTransform), typeof(TextMeshProUGUI));
             descObj.transform.SetParent(cardObj.transform, false);
             RectTransform descRt = descObj.GetComponent<RectTransform>();
@@ -203,7 +234,9 @@ namespace Snapple.Juice
             TextMeshProUGUI descTMP = descObj.GetComponent<TextMeshProUGUI>();
             descTMP.alignment = TextAlignmentOptions.Center;
             descTMP.fontSize = 18;
-            descTMP.color = new Color(0.6f, 0.68f, 0.76f, 1f);
+            descTMP.fontStyle = FontStyles.Bold;
+            descTMP.characterSpacing = 1.5f;
+            descTMP.color = currentDescColor;
 
             // Status
             GameObject statusObj = new GameObject("StatusText", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -215,10 +248,11 @@ namespace Snapple.Juice
             statusTMP.alignment = TextAlignmentOptions.Center;
             statusTMP.fontSize = 18;
             statusTMP.fontStyle = FontStyles.Bold;
+            statusTMP.characterSpacing = 3f;
 
             HandCardUI ui = cardObj.GetComponent<HandCardUI>();
             ui.SetReferences(rt, borderImg, slotTMP, titleTMP, descTMP, statusTMP);
-            ui.SetThemeColors(currentFocusedBorder, currentUnfocusedBorder, currentSlotTag, currentCardBg);
+            ui.SetThemeColors(currentFocusedBorder, currentUnfocusedBorder, currentSlotTag, currentCardBg, currentTitleColor, currentDescColor);
 
             return ui;
         }

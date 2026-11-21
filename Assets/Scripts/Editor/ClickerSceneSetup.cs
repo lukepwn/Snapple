@@ -32,6 +32,8 @@ namespace Snapple.Juice.Editor
             CardHandController handCtrl = EnsureComponent<CardHandController>(managersRoot);
             CardSlotManager slotMgr = EnsureComponent<CardSlotManager>(managersRoot);
             SkinManager skinMgr = EnsureComponent<SkinManager>(managersRoot);
+            TractorBeamPool beamPool = EnsureComponent<TractorBeamPool>(managersRoot);
+            SettingsPanelController settingsCtrl = EnsureComponent<SettingsPanelController>(managersRoot);
 
             // Remove any stray root objects on Canvas outside SafeAreaContainer
             DestroyChildIfExists(canvas.transform, "ScoreContainer");
@@ -70,13 +72,25 @@ namespace Snapple.Juice.Editor
             // 7d. Tab 4: Skin Shop View
             Tab4References tab4 = CreateTab4View(tabsRt);
 
+            // 7e. Diagonal Block Fade Overlay (Top sibling in TabsContainer)
+            DiagonalBlockFadeGraphic transitionOverlay = CreateTabTransitionOverlay(tabsRt);
+
             // 8. Bottom Navigation Bar (Inside Safe Area)
             BottomBarReferences bar = CreateBottomNavBar(safeAreaContainer);
 
+            // 8b. Settings Overlay (Inside Safe Area, rendered on top of tabs & HUD)
+            SettingsOverlayReferences settingsOverlay = CreateSettingsOverlay(safeAreaContainer);
+
             // 9. Wire References
             WireGameManager(gameMgr, hud);
+            WireEditAndSettings(tab1.editController, settingsCtrl, tabCtrl, hud, settingsOverlay);
             WireFloatingPools(scorePool, badgePool, safeAreaContainer);
-            WireTabController(tabCtrl, tab1.root, tab2.root, tab3.root, tab4.root, bar);
+
+            SerializedObject beamSO = new SerializedObject(beamPool);
+            beamSO.FindProperty("poolContainer").objectReferenceValue = tab1.beamLayer != null ? tab1.beamLayer : safeAreaContainer;
+            beamSO.ApplyModifiedProperties();
+
+            WireTabController(tabCtrl, tab1.root, tab2.root, tab3.root, tab4.root, bar, transitionOverlay);
             WireSpamController(spamCtrl, tab2);
             WireHandController(handCtrl, tab3);
             WireSlotManager(slotMgr, tab3);
@@ -209,6 +223,10 @@ namespace Snapple.Juice.Editor
             public TextMeshProUGUI baseGPCText;
             public TextMeshProUGUI chargesText;
             public GameObject chargesBadge;
+            public JuicyButton settingsButton;
+            public Image settingsIconImage;
+            public JuicyButton doneButton;
+            public JuicyButton resetButton;
         }
 
         private static HUDReferences CreateTopHUD(Transform parent)
@@ -278,7 +296,64 @@ namespace Snapple.Juice.Editor
             chargeTMP.fontSize = 22;
             chargeTMP.fontStyle = FontStyles.Bold;
             chargeTMP.color = new Color(0.08f, 0.08f, 0.1f, 1f);
-            chargeTMP.text = "5X BOOST";
+            chargeTMP.text = "5X \u00B7 0";
+
+            // Flat Settings Gear Button (Top-Right of TopHUD)
+            JuicyButton settingsBtn = CreateFlatButton(
+                hudRoot.transform,
+                "SettingsButton",
+                new Vector2(-56, -44),
+                new Vector2(60, 60),
+                "",
+                new Color(0.14f, 0.20f, 0.28f, 0.9f),
+                fontSize: 20
+            );
+            RectTransform settingsRt = settingsBtn.GetComponent<RectTransform>();
+            settingsRt.anchorMin = new Vector2(1f, 1f);
+            settingsRt.anchorMax = new Vector2(1f, 1f);
+            settingsRt.anchoredPosition = new Vector2(-56, -44);
+
+            GameObject gearIconObj = EnsureChildGameObject(settingsBtn.transform, "Icon");
+            RectTransform gearIconRt = gearIconObj.GetComponent<RectTransform>();
+            gearIconRt.anchorMin = new Vector2(0.5f, 0.5f);
+            gearIconRt.anchorMax = new Vector2(0.5f, 0.5f);
+            gearIconRt.anchoredPosition = Vector2.zero;
+            gearIconRt.sizeDelta = new Vector2(36, 36);
+            Image gearIconImg = EnsureComponent<Image>(gearIconObj);
+            gearIconImg.color = new Color(0.85f, 0.92f, 1f, 1f);
+            gearIconImg.raycastTarget = false;
+
+            // Flat Done Button (Top-Right of TopHUD, visible only during Tab 1 Edit Mode)
+            JuicyButton doneBtn = CreateFlatButton(
+                hudRoot.transform,
+                "DoneLayoutButton",
+                new Vector2(-92, -44),
+                new Vector2(128, 48),
+                "DONE",
+                new Color(0.18f, 0.78f, 0.68f, 1f),
+                fontSize: 22
+            );
+            RectTransform doneRt = doneBtn.GetComponent<RectTransform>();
+            doneRt.anchorMin = new Vector2(1f, 1f);
+            doneRt.anchorMax = new Vector2(1f, 1f);
+            doneRt.anchoredPosition = new Vector2(-92, -44);
+            doneBtn.gameObject.SetActive(false);
+
+            // Flat Reset Button (Top-Left of TopHUD, visible only during Tab 1 Edit Mode)
+            JuicyButton resetBtn = CreateFlatButton(
+                hudRoot.transform,
+                "ResetLayoutButton",
+                new Vector2(92, -44),
+                new Vector2(136, 48),
+                "RESET",
+                new Color(0.34f, 0.16f, 0.18f, 1f),
+                fontSize: 22
+            );
+            RectTransform resetRt = resetBtn.GetComponent<RectTransform>();
+            resetRt.anchorMin = new Vector2(0f, 1f);
+            resetRt.anchorMax = new Vector2(0f, 1f);
+            resetRt.anchoredPosition = new Vector2(92, -44);
+            resetBtn.gameObject.SetActive(false);
 
             HUDReferences refs;
             refs.titleText = titleTMP;
@@ -289,6 +364,10 @@ namespace Snapple.Juice.Editor
             refs.baseGPCText = gpcTMP;
             refs.chargesText = chargeTMP;
             refs.chargesBadge = chargePill;
+            refs.settingsButton = settingsBtn;
+            refs.settingsIconImage = gearIconImg;
+            refs.doneButton = doneBtn;
+            refs.resetButton = resetBtn;
             return refs;
         }
 
@@ -313,6 +392,9 @@ namespace Snapple.Juice.Editor
             public GameObject root;
             public JuicyButton mainButton;
             public DestructibleTargetController targetController;
+            public ZeroGCreatureChamberController chamberController;
+            public Tab1ButtonEditController editController;
+            public RectTransform beamLayer;
             public TextMeshProUGUI header;
         }
 
@@ -343,6 +425,37 @@ namespace Snapple.Juice.Editor
             return img;
         }
 
+        private static void CreateRectOutline(Transform parent, string name, Color color, float thickness)
+        {
+            GameObject outlineObj = EnsureChildGameObject(parent, name);
+            RectTransform outlineRt = outlineObj.GetComponent<RectTransform>();
+            outlineRt.anchorMin = Vector2.zero;
+            outlineRt.anchorMax = Vector2.one;
+            outlineRt.offsetMin = Vector2.zero;
+            outlineRt.offsetMax = Vector2.zero;
+
+            Image rootImg = outlineObj.GetComponent<Image>();
+            if (rootImg != null) Object.DestroyImmediate(rootImg);
+
+            CreateLineEdge(outlineObj.transform, "Top", new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -thickness), Vector2.zero, color);
+            CreateLineEdge(outlineObj.transform, "Bottom", new Vector2(0, 0), new Vector2(1, 0), Vector2.zero, new Vector2(0, thickness), color);
+            CreateLineEdge(outlineObj.transform, "Left", new Vector2(0, 0), new Vector2(0, 1), Vector2.zero, new Vector2(thickness, 0), color);
+            CreateLineEdge(outlineObj.transform, "Right", new Vector2(1, 0), new Vector2(1, 1), new Vector2(-thickness, 0), Vector2.zero, color);
+        }
+
+        private static void CreateLineEdge(Transform parent, string name, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax, Color color)
+        {
+            GameObject lineObj = EnsureChildGameObject(parent, name);
+            RectTransform rt = lineObj.GetComponent<RectTransform>();
+            rt.anchorMin = aMin;
+            rt.anchorMax = aMax;
+            rt.offsetMin = oMin;
+            rt.offsetMax = oMax;
+            Image img = EnsureComponent<Image>(lineObj);
+            img.color = color;
+            img.raycastTarget = false;
+        }
+
         private static Tab1References CreateTab1View(RectTransform parent)
         {
             GameObject tabObj = EnsureChildGameObject(parent, "Tab1_TapperView");
@@ -355,68 +468,240 @@ namespace Snapple.Juice.Editor
 
             DestroyChildIfExists(tabObj.transform, "QuickUpgradeBox");
             DestroyChildIfExists(tabObj.transform, "TapperStatsBox");
+            DestroyChildIfExists(tabObj.transform, "DurabilityPanel");
+            DestroyChildIfExists(tabObj.transform, "Header");
+            DestroyChildIfExists(tabObj.transform, "EditLayoutButton");
+            DestroyChildIfExists(tabObj.transform, "ResetLayoutButton");
 
-            // Clean Minimal Single-Line Header (y = 480)
-            TextMeshProUGUI tab1Header = CreateTabHeader(tabRt, "TAPPER", new Color(0.2f, 0.9f, 0.8f, 1f));
+            // Zero-G Creature Chamber: rebuilt from scratch every run so no ghost bars/children can linger
+            DestroyChildIfExists(tabRt, "ZeroGCreatureChamber");
+            DestroyChildIfExists(tabRt, "BarBg");
+            DestroyChildIfExists(tabRt, "TierLabel");
+            DestroyChildIfExists(tabRt, "DurabilityNum");
+            DestroyChildIfExists(tabRt, "Fill");
 
-            // Durability & Tier Panel (y = 360) - Strictly non-blocking
-            GameObject panelObj = EnsureChildGameObject(tabRt, "DurabilityPanel");
+            GameObject chamberObj = EnsureChildGameObject(tabRt, "ZeroGCreatureChamber");
+            RectTransform chamberRt = chamberObj.GetComponent<RectTransform>();
+            chamberRt.anchoredPosition = new Vector2(0, 260);
+            chamberRt.sizeDelta = new Vector2(940, 420);
+
+            // Rounded body (sprite baked at runtime by ZeroGChamberChassis). Mask rounds every child, footer included.
+            Image chamberBg = EnsureComponent<Image>(chamberObj);
+            chamberBg.color = new Color(0.02f, 0.03f, 0.07f, 1f);
+            chamberBg.raycastTarget = false;
+            Mask chamberMask = EnsureComponent<Mask>(chamberObj);
+            chamberMask.showMaskGraphic = true;
+
+            // Dot-matrix starfield backdrop
+            GameObject gridObj = EnsureChildGameObject(chamberObj.transform, "DotGrid");
+            RectTransform gridRt = gridObj.GetComponent<RectTransform>();
+            gridRt.anchorMin = Vector2.zero;
+            gridRt.anchorMax = Vector2.one;
+            gridRt.offsetMin = Vector2.zero;
+            gridRt.offsetMax = Vector2.zero;
+            Image gridImg = EnsureComponent<Image>(gridObj);
+            gridImg.color = new Color(0.22f, 0.90f, 0.62f, 0.20f);
+            gridImg.raycastTarget = false;
+
+            // Header band + divider
+            GameObject bandObj = EnsureChildGameObject(chamberObj.transform, "HeaderBand");
+            RectTransform bandRt = bandObj.GetComponent<RectTransform>();
+            bandRt.anchorMin = new Vector2(0f, 1f);
+            bandRt.anchorMax = new Vector2(1f, 1f);
+            bandRt.pivot = new Vector2(0.5f, 1f);
+            bandRt.anchoredPosition = Vector2.zero;
+            bandRt.sizeDelta = new Vector2(0f, 42f);
+            Image bandImg = EnsureComponent<Image>(bandObj);
+            bandImg.color = new Color(0.07f, 0.12f, 0.19f, 0.55f);
+            bandImg.raycastTarget = false;
+            CreateLineEdge(chamberObj.transform, "HeaderDivider", new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -43), new Vector2(0, -42), new Color(0.18f, 0.82f, 0.70f, 0.22f));
+
+            // Chamber Title (Top Left)
+            GameObject titleObj = EnsureChildGameObject(chamberObj.transform, "ChamberTitle");
+            RectTransform titleRt = titleObj.GetComponent<RectTransform>();
+            titleRt.anchoredPosition = new Vector2(-220, 189);
+            titleRt.sizeDelta = new Vector2(450, 32);
+            TextMeshProUGUI titleTMP = EnsureComponent<TextMeshProUGUI>(titleObj);
+            titleTMP.alignment = TextAlignmentOptions.Left;
+            titleTMP.fontSize = 20;
+            titleTMP.fontStyle = FontStyles.Bold;
+            titleTMP.characterSpacing = 3f;
+            titleTMP.color = new Color(0.35f, 0.90f, 0.80f, 1f);
+            titleTMP.raycastTarget = false;
+            titleTMP.text = "ZERO-G BOVINE SANCTUARY";
+
+            // Herd Status (Top Right)
+            GameObject herdObj = EnsureChildGameObject(chamberObj.transform, "HerdStatus");
+            RectTransform herdRt = herdObj.GetComponent<RectTransform>();
+            herdRt.anchoredPosition = new Vector2(270, 189);
+            herdRt.sizeDelta = new Vector2(350, 32);
+            TextMeshProUGUI herdTMP = EnsureComponent<TextMeshProUGUI>(herdObj);
+            herdTMP.alignment = TextAlignmentOptions.Right;
+            herdTMP.fontSize = 18;
+            herdTMP.fontStyle = FontStyles.Bold;
+            herdTMP.characterSpacing = 2f;
+            herdTMP.color = new Color(0.85f, 0.92f, 1f, 0.9f);
+            herdTMP.raycastTarget = false;
+            herdTMP.text = "20 / 20 IN ORBIT";
+
+            // Beam Layer inside Chamber (underneath creatures, above background)
+            GameObject beamLayerObj = EnsureChildGameObject(chamberObj.transform, "BeamLayer");
+            RectTransform beamLayerRt = beamLayerObj.GetComponent<RectTransform>();
+            beamLayerRt.anchorMin = Vector2.zero;
+            beamLayerRt.anchorMax = Vector2.one;
+            beamLayerRt.offsetMin = new Vector2(16, 54);
+            beamLayerRt.offsetMax = new Vector2(-16, -46);
+
+            // Wire TractorBeamPool container to beamLayerRt
+            TractorBeamPool beamPool = Object.FindAnyObjectByType<TractorBeamPool>();
+            if (beamPool != null)
+            {
+                SerializedObject bpSO = new SerializedObject(beamPool);
+                bpSO.FindProperty("poolContainer").objectReferenceValue = beamLayerRt;
+                bpSO.ApplyModifiedProperties();
+            }
+
+            // Creatures Root Viewport inside Chamber (identical rect to the beam layer so coordinates match)
+            GameObject creaturesRootObj = EnsureChildGameObject(chamberObj.transform, "CreaturesContainer");
+            RectTransform creaturesRt = creaturesRootObj.GetComponent<RectTransform>();
+            creaturesRt.anchorMin = Vector2.zero;
+            creaturesRt.anchorMax = Vector2.one;
+            creaturesRt.offsetMin = new Vector2(16, 54);
+            creaturesRt.offsetMax = new Vector2(-16, -46);
+
+            // The ONE durability footer: flush full-width bar at the base of the card
+            GameObject panelObj = EnsureChildGameObject(chamberObj.transform, "DurabilityPanel");
             RectTransform panelRt = panelObj.GetComponent<RectTransform>();
-            panelRt.anchoredPosition = new Vector2(0, 360);
-            panelRt.sizeDelta = new Vector2(500, 90);
+            panelRt.anchorMin = new Vector2(0f, 0f);
+            panelRt.anchorMax = new Vector2(1f, 0f);
+            panelRt.pivot = new Vector2(0.5f, 0f);
+            panelRt.anchoredPosition = Vector2.zero;
+            panelRt.sizeDelta = new Vector2(0f, 52f);
 
-            // 1. Tier Name
-            GameObject tierObj = EnsureChildGameObject(panelRt, "TierLabel");
-            RectTransform tierRt = tierObj.GetComponent<RectTransform>();
-            tierRt.anchoredPosition = new Vector2(0, 26);
-            tierRt.sizeDelta = new Vector2(500, 32);
-            TextMeshProUGUI tierTMP = EnsureComponent<TextMeshProUGUI>(tierObj);
-            tierTMP.alignment = TextAlignmentOptions.Center;
-            tierTMP.fontSize = 24;
-            tierTMP.fontStyle = FontStyles.Bold;
-            tierTMP.color = new Color(1f, 0.85f, 0.4f, 1f);
-            tierTMP.raycastTarget = false;
+            Image panelBg = EnsureComponent<Image>(panelObj);
+            panelBg.color = new Color(0.05f, 0.08f, 0.13f, 1f);
+            panelBg.raycastTarget = false;
 
-            // 2. Durability Bar Background
-            GameObject barBgObj = EnsureChildGameObject(panelRt, "BarBg");
-            RectTransform barBgRt = barBgObj.GetComponent<RectTransform>();
-            barBgRt.anchoredPosition = new Vector2(0, -2);
-            barBgRt.sizeDelta = new Vector2(460, 16);
-            Image barBgImg = EnsureComponent<Image>(barBgObj);
-            barBgImg.color = new Color(0.08f, 0.10f, 0.14f, 0.85f);
-            barBgImg.raycastTarget = false;
-
-            // 3. Durability Bar Fill
-            GameObject barFillObj = EnsureChildGameObject(barBgRt, "Fill");
+            // Durability fill (anchor-driven width, gradient sprite baked at runtime)
+            GameObject barFillObj = EnsureChildGameObject(panelObj.transform, "Fill");
             RectTransform barFillRt = barFillObj.GetComponent<RectTransform>();
             barFillRt.anchorMin = Vector2.zero;
             barFillRt.anchorMax = Vector2.one;
-            barFillRt.offsetMin = new Vector2(2, 2);
-            barFillRt.offsetMax = new Vector2(-2, -2);
+            barFillRt.offsetMin = Vector2.zero;
+            barFillRt.offsetMax = Vector2.zero;
             Image barFillImg = EnsureComponent<Image>(barFillObj);
-            barFillImg.color = new Color(0.18f, 0.82f, 0.44f, 1f);
-            barFillImg.type = Image.Type.Simple;
+            barFillImg.color = new Color(0.12f, 0.88f, 0.76f, 1f);
             barFillImg.raycastTarget = false;
 
-            // 4. Durability Numeric Text
-            GameObject numObj = EnsureChildGameObject(panelRt, "DurabilityNum");
-            RectTransform numRt = numObj.GetComponent<RectTransform>();
-            numRt.anchoredPosition = new Vector2(0, -26);
-            numRt.sizeDelta = new Vector2(500, 26);
-            TextMeshProUGUI numTMP = EnsureComponent<TextMeshProUGUI>(numObj);
-            numTMP.alignment = TextAlignmentOptions.Center;
-            numTMP.fontSize = 18;
-            numTMP.color = new Color(0.68f, 0.74f, 0.82f, 1f);
-            numTMP.raycastTarget = false;
+            CreateLineEdge(panelObj.transform, "Divider", new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -1.5f), Vector2.zero, new Color(0.18f, 0.82f, 0.70f, 0.30f));
 
-            // Main Clicker Button: Aligned at (0, 110) with size (360, 360) - Signature Cyan Factory Look
+            // Tier Name (left)
+            GameObject tierObj = EnsureChildGameObject(panelObj.transform, "TierLabel");
+            RectTransform tierRt = tierObj.GetComponent<RectTransform>();
+            tierRt.anchorMin = new Vector2(0f, 0.5f);
+            tierRt.anchorMax = new Vector2(0f, 0.5f);
+            tierRt.pivot = new Vector2(0f, 0.5f);
+            tierRt.anchoredPosition = new Vector2(28f, 0f);
+            tierRt.sizeDelta = new Vector2(450f, 36f);
+            TextMeshProUGUI tierTMP = EnsureComponent<TextMeshProUGUI>(tierObj);
+            tierTMP.alignment = TextAlignmentOptions.Left;
+            tierTMP.fontSize = 22;
+            tierTMP.fontStyle = FontStyles.Bold;
+            tierTMP.color = new Color(1f, 0.90f, 0.45f, 1f);
+            tierTMP.raycastTarget = false;
+            tierTMP.text = "Tier 1: Bronze Coin";
+
+            // Durability numbers (right)
+            GameObject numObj = EnsureChildGameObject(panelObj.transform, "DurabilityNum");
+            RectTransform numRt = numObj.GetComponent<RectTransform>();
+            numRt.anchorMin = new Vector2(1f, 0.5f);
+            numRt.anchorMax = new Vector2(1f, 0.5f);
+            numRt.pivot = new Vector2(1f, 0.5f);
+            numRt.anchoredPosition = new Vector2(-28f, 0f);
+            numRt.sizeDelta = new Vector2(400f, 36f);
+            TextMeshProUGUI numTMP = EnsureComponent<TextMeshProUGUI>(numObj);
+            numTMP.alignment = TextAlignmentOptions.Right;
+            numTMP.fontSize = 22;
+            numTMP.fontStyle = FontStyles.Bold;
+            numTMP.color = Color.white;
+            numTMP.raycastTarget = false;
+            numTMP.text = "60 / 60";
+
+            // Reward Banner: grounded top-left inside ZeroGCreatureChamber below HeaderBand (moves with chamber in Edit Mode)
+            GameObject bannerObj = EnsureChildGameObject(chamberObj.transform, "RewardBanner");
+            RectTransform bannerRt = bannerObj.GetComponent<RectTransform>();
+            bannerRt.anchorMin = new Vector2(0f, 1f);
+            bannerRt.anchorMax = new Vector2(0f, 1f);
+            bannerRt.pivot = new Vector2(0f, 1f);
+            bannerRt.anchoredPosition = new Vector2(20f, -54f);
+            bannerRt.sizeDelta = new Vector2(460f, 76f);
+
+            Image bannerBg = EnsureComponent<Image>(bannerObj);
+            bannerBg.color = new Color(0.06f, 0.09f, 0.14f, 0.92f);
+            bannerBg.raycastTarget = false;
+
+            CanvasGroup bannerGroup = EnsureComponent<CanvasGroup>(bannerObj);
+            bannerGroup.alpha = 0f;
+            bannerGroup.blocksRaycasts = false;
+            bannerGroup.interactable = false;
+
+            CreateRectOutline(bannerObj.transform, "Border", new Color(1f, 0.86f, 0.25f, 0.45f), 2f);
+
+            GameObject bannerTextObj = EnsureChildGameObject(bannerObj.transform, "RewardText");
+            RectTransform bannerTextRt = bannerTextObj.GetComponent<RectTransform>();
+            bannerTextRt.anchorMin = Vector2.zero;
+            bannerTextRt.anchorMax = Vector2.one;
+            bannerTextRt.offsetMin = new Vector2(16f, 8f);
+            bannerTextRt.offsetMax = new Vector2(-16f, -8f);
+            TextMeshProUGUI toastTMP = EnsureComponent<TextMeshProUGUI>(bannerTextObj);
+            toastTMP.alignment = TextAlignmentOptions.Left;
+            toastTMP.fontSize = 21;
+            toastTMP.fontStyle = FontStyles.Bold;
+            toastTMP.color = new Color(1f, 0.86f, 0.25f, 1f);
+            toastTMP.raycastTarget = false;
+            toastTMP.text = string.Empty;
+
+            // Glowing rounded border sits on top of everything
+            GameObject borderObj = EnsureChildGameObject(chamberObj.transform, "CardBorder");
+            RectTransform borderRt = borderObj.GetComponent<RectTransform>();
+            borderRt.anchorMin = Vector2.zero;
+            borderRt.anchorMax = Vector2.one;
+            borderRt.offsetMin = Vector2.zero;
+            borderRt.offsetMax = Vector2.zero;
+            Image borderImg = EnsureComponent<Image>(borderObj);
+            borderImg.color = new Color(0.18f, 0.82f, 0.70f, 0.60f);
+            borderImg.raycastTarget = false;
+            borderObj.transform.SetAsLastSibling();
+
+            // Runtime skinning (rounded sprites, dot grid, gradient fill)
+            ZeroGChamberChassis chassis = EnsureComponent<ZeroGChamberChassis>(chamberObj);
+            SerializedObject chSO = new SerializedObject(chassis);
+            chSO.FindProperty("cardImage").objectReferenceValue = chamberBg;
+            chSO.FindProperty("borderImage").objectReferenceValue = borderImg;
+            chSO.FindProperty("gridImage").objectReferenceValue = gridImg;
+            chSO.FindProperty("fillImage").objectReferenceValue = barFillImg;
+            chSO.ApplyModifiedProperties();
+
+            // Setup ZeroGCreatureChamberController
+            ZeroGCreatureChamberController chamberCtrl = EnsureComponent<ZeroGCreatureChamberController>(chamberObj);
+            SerializedObject ccSO = new SerializedObject(chamberCtrl);
+            ccSO.FindProperty("chamberContainer").objectReferenceValue = creaturesRt;
+            ccSO.FindProperty("chamberTitleText").objectReferenceValue = titleTMP;
+            ccSO.FindProperty("herdStatusText").objectReferenceValue = herdTMP;
+            ccSO.FindProperty("chamberBorderGlow").objectReferenceValue = chamberBg;
+            ccSO.FindProperty("herdCapacity").intValue = 20;
+            ccSO.FindProperty("creatureVisualScale").floatValue = 1.0f;
+            ccSO.FindProperty("clickShockwaveForce").floatValue = 180f;
+            ccSO.ApplyModifiedProperties();
+
+            // Main Clicker Button: Aligned at (0, -150) with size (330, 330) - Signature Cyan Factory Look
             Color bodyColor = new Color(0.25f, 0.85f, 0.75f, 1f);
             Color shadowColor = new Color(0.06f, 0.24f, 0.21f, 1f);
             JuicyButton mainBtn = CreateTactileButton(
                 tabRt,
                 "MainTactileButton",
-                new Vector2(0, 110),
-                new Vector2(360, 360),
+                new Vector2(0, -150),
+                new Vector2(330, 330),
                 "TAP!",
                 "",
                 bodyColor,
@@ -469,22 +754,14 @@ namespace Snapple.Juice.Editor
                 mainBtn.SetPressedColor(pressedColor);
             }
 
-            // Reward message: fixed spot below the button, never covers the tap area
-            GameObject toastObj = EnsureChildGameObject(tabRt, "RewardToast");
-            RectTransform toastRt = toastObj.GetComponent<RectTransform>();
-            toastRt.anchoredPosition = new Vector2(0, -250);
-            toastRt.sizeDelta = new Vector2(760, 110);
-            TextMeshProUGUI toastTMP = EnsureComponent<TextMeshProUGUI>(toastObj);
-            toastTMP.alignment = TextAlignmentOptions.Center;
-            toastTMP.fontSize = 34;
-            toastTMP.fontStyle = FontStyles.Bold;
-            toastTMP.color = new Color(1f, 0.86f, 0.25f, 1f);
-            toastTMP.raycastTarget = false;
-            toastTMP.text = string.Empty;
+            // Clean up legacy floating RewardToast from Tab1_TapperView (now housed inside ZeroGCreatureChamber/RewardBanner)
+            DestroyChildIfExists(tabRt, "RewardToast");
 
             // Attach & Wire DestructibleTargetController
             DestructibleTargetController targetCtrl = EnsureComponent<DestructibleTargetController>(tabObj);
             SerializedObject tcSO = new SerializedObject(targetCtrl);
+            tcSO.FindProperty("rewardToastGroup").objectReferenceValue = bannerGroup;
+            tcSO.FindProperty("rewardToastBg").objectReferenceValue = bannerBg;
             tcSO.FindProperty("rewardToastText").objectReferenceValue = toastTMP;
             tcSO.FindProperty("tierLabelText").objectReferenceValue = tierTMP;
             tcSO.FindProperty("durabilityText").objectReferenceValue = numTMP;
@@ -498,15 +775,74 @@ namespace Snapple.Juice.Editor
             tcSO.FindProperty("crackStage2").objectReferenceValue = crack2;
             tcSO.FindProperty("crackStage3").objectReferenceValue = crack3;
             tcSO.FindProperty("crackStage4").objectReferenceValue = crack4;
+            tcSO.FindProperty("creatureChamber").objectReferenceValue = chamberCtrl;
             tcSO.ApplyModifiedProperties();
 
             targetCtrl.UpdateHUDDisplay();
 
-            Tab1References refs;
+            // Edit Mode controls on Tab 1: allows dragging MainTactileButton and ZeroGCreatureChamber inside Tab1_TapperView
+            RectTransform mainBtnRootRt = mainBtn.transform.parent != null
+                ? mainBtn.transform.parent.GetComponent<RectTransform>()
+                : mainBtn.GetComponent<RectTransform>();
+
+            // Selection ring around MainTactileButton (visible only while Edit Mode is active)
+            Transform selectionRingParent = mainBtnRootRt != null ? mainBtnRootRt : mainBtn.transform;
+            CreateRectOutline(selectionRingParent, "EditSelectionRing", new Color(0.35f, 0.95f, 0.85f, 0.85f), 4f);
+            Transform selectionRingTr = selectionRingParent.Find("EditSelectionRing");
+            if (selectionRingTr != null)
+            {
+                selectionRingTr.SetAsLastSibling();
+                selectionRingTr.gameObject.SetActive(false);
+            }
+
+            // Selection ring around ZeroGCreatureChamber (visible only while Edit Mode is active)
+            CreateRectOutline(chamberRt, "ChamberEditSelectionRing", new Color(0.35f, 0.95f, 0.85f, 0.85f), 4f);
+            Transform chamberRingTr = chamberRt.Find("ChamberEditSelectionRing");
+            if (chamberRingTr != null)
+            {
+                chamberRingTr.SetAsLastSibling();
+                chamberRingTr.gameObject.SetActive(false);
+            }
+
+            // Draggable handle on MainTactileButton/Body (alongside JuicyButton)
+            DraggableButtonHandle dragHandle = EnsureComponent<DraggableButtonHandle>(mainBtn.gameObject);
+            SerializedObject dhSO = new SerializedObject(dragHandle);
+            dhSO.FindProperty("targetRoot").objectReferenceValue = mainBtnRootRt;
+            dhSO.FindProperty("boundsContainer").objectReferenceValue = tabRt;
+            dhSO.FindProperty("edgePadding").floatValue = 16f;
+            dhSO.ApplyModifiedProperties();
+
+            // Draggable handle on ZeroGCreatureChamber
+            DraggableButtonHandle chamberDragHandle = EnsureComponent<DraggableButtonHandle>(chamberObj);
+            SerializedObject cdhSO = new SerializedObject(chamberDragHandle);
+            cdhSO.FindProperty("targetRoot").objectReferenceValue = chamberRt;
+            cdhSO.FindProperty("boundsContainer").objectReferenceValue = tabRt;
+            cdhSO.FindProperty("edgePadding").floatValue = 16f;
+            cdhSO.ApplyModifiedProperties();
+
+            // Attach & Wire Tab1ButtonEditController (TopHUD buttons are wired in WireEditAndSettings)
+            Tab1ButtonEditController editCtrl = EnsureComponent<Tab1ButtonEditController>(tabObj);
+            SerializedObject ecSO = new SerializedObject(editCtrl);
+            ecSO.FindProperty("mainButtonRoot").objectReferenceValue = mainBtnRootRt;
+            ecSO.FindProperty("mainJuicyButton").objectReferenceValue = mainBtn;
+            ecSO.FindProperty("dragHandle").objectReferenceValue = dragHandle;
+            ecSO.FindProperty("editSelectionRing").objectReferenceValue = selectionRingTr != null ? selectionRingTr.gameObject : null;
+            ecSO.FindProperty("chamberRoot").objectReferenceValue = chamberRt;
+            ecSO.FindProperty("chamberDragHandle").objectReferenceValue = chamberDragHandle;
+            ecSO.FindProperty("chamberGraphic").objectReferenceValue = chamberBg;
+            ecSO.FindProperty("chamberSelectionRing").objectReferenceValue = chamberRingTr != null ? chamberRingTr.gameObject : null;
+            ecSO.FindProperty("defaultButtonPosition").vector2Value = new Vector2(0f, -150f);
+            ecSO.FindProperty("defaultChamberPosition").vector2Value = new Vector2(0f, 260f);
+            ecSO.ApplyModifiedProperties();
+
+            Tab1References refs = default;
             refs.root = tabObj;
             refs.mainButton = mainBtn;
             refs.targetController = targetCtrl;
-            refs.header = tab1Header;
+            refs.chamberController = chamberCtrl;
+            refs.editController = editCtrl;
+            refs.beamLayer = beamLayerRt;
+            refs.header = null;
             return refs;
         }
 
@@ -537,18 +873,18 @@ namespace Snapple.Juice.Editor
             DestroyChildIfExists(tabObj.transform, "QuickUpgradeBox");
 
             // Clean Minimal Single-Line Header (y = 480)
-            TextMeshProUGUI tab2Header = CreateTabHeader(tabRt, "DISPENSER", new Color(0.95f, 0.75f, 0.25f, 1f));
+            TextMeshProUGUI tab2Header = CreateTabHeader(tabRt, "DISPENSER", new Color(0.25f, 0.85f, 0.75f, 1f));
 
             // Big Spammable Dispenser Button
-            Color dispenserBody = new Color(0.92f, 0.60f, 0.12f, 1f);
-            Color dispenserShadow = new Color(0.48f, 0.28f, 0.04f, 1f);
+            Color dispenserBody = new Color(0.25f, 0.85f, 0.75f, 1f);
+            Color dispenserShadow = new Color(0.06f, 0.24f, 0.21f, 1f);
             JuicyButton dispenserBtn = CreateTactileButton(
                 tabRt,
                 "SpamDispenserButton",
                 new Vector2(0, 110),
                 new Vector2(360, 360),
                 "MASH BUY!",
-                "25 GOLD",
+                "<color=#ffd940>25 GOLD</color>",
                 dispenserBody,
                 dispenserShadow,
                 hasHighlightRing: true,
@@ -560,12 +896,12 @@ namespace Snapple.Juice.Editor
                 SerializedObject dbSO = new SerializedObject(dispenserBtn);
                 dbSO.FindProperty("isMainClickerButton").boolValue = false;
                 dbSO.FindProperty("normalColor").colorValue = dispenserBody;
-                dbSO.FindProperty("pressedColor").colorValue = new Color(1f, 0.75f, 0.25f, 1f);
+                dbSO.FindProperty("pressedColor").colorValue = new Color(0.40f, 0.92f, 0.83f, 1f);
                 dbSO.ApplyModifiedProperties();
 
                 dispenserBtn.SetMainClicker(false);
                 dispenserBtn.SetNormalColor(dispenserBody);
-                dispenserBtn.SetPressedColor(new Color(1f, 0.75f, 0.25f, 1f));
+                dispenserBtn.SetPressedColor(new Color(0.40f, 0.92f, 0.83f, 1f));
             }
 
             // Summary Stats Box
@@ -584,7 +920,7 @@ namespace Snapple.Juice.Editor
             rollsTMP.alignment = TextAlignmentOptions.Center;
             rollsTMP.fontSize = 24;
             rollsTMP.fontStyle = FontStyles.Bold;
-            rollsTMP.color = new Color(0.35f, 0.85f, 0.95f, 1f);
+            rollsTMP.color = new Color(0.25f, 0.85f, 0.75f, 1f);
             rollsTMP.text = "Total Rolls: 0";
 
             TextMeshProUGUI bankedTMP = EnsureComponent<TextMeshProUGUI>(EnsureChildGameObject(summaryBox.transform, "BankedText"));
@@ -604,8 +940,8 @@ namespace Snapple.Juice.Editor
             critTMP.alignment = TextAlignmentOptions.Center;
             critTMP.fontSize = 26;
             critTMP.fontStyle = FontStyles.Bold;
-            critTMP.color = new Color(0.75f, 0.45f, 0.95f, 1f);
-            critTMP.text = "+0.0% Crit";
+            critTMP.color = new Color(0.35f, 0.88f, 0.80f, 1f);
+            critTMP.text = "+0.0% Crit (5.0%)";
 
             Tab2References refs;
             refs.root = tabObj;
@@ -645,7 +981,7 @@ namespace Snapple.Juice.Editor
             DestroyChildIfExists(tabObj.transform, "UnlockSlotButton");
 
             // Clean Minimal Single-Line Header (y = 480)
-            TextMeshProUGUI tab3Header = CreateTabHeader(tabRt, "CARD HAND", new Color(0.75f, 0.52f, 0.98f, 1f));
+            TextMeshProUGUI tab3Header = CreateTabHeader(tabRt, "CARD HAND", new Color(0.25f, 0.85f, 0.75f, 1f));
 
             // Hand Container
             GameObject containerObj = EnsureChildGameObject(tabRt, "HandContainer");
@@ -665,19 +1001,19 @@ namespace Snapple.Juice.Editor
             DestroyChildIfExists(deckControls.transform, "NavRow");
 
             // Tactile Add Card Button inside deckControls
-            Color unlockBody = new Color(0.55f, 0.22f, 0.85f, 1f);
-            Color unlockShadow = new Color(0.30f, 0.10f, 0.48f, 1f);
+            Color unlockBody = new Color(0.25f, 0.85f, 0.75f, 1f);
+            Color unlockShadow = new Color(0.06f, 0.24f, 0.21f, 1f);
             JuicyButton unlockJuicyBtn = CreateTactileButton(
                 deckControls.transform,
                 "UnlockSlotButton",
                 new Vector2(0, 0),
                 new Vector2(840, 64),
-                "ADD CARD #2 (100 GOLD)",
-                "",
+                "ADD CARD #2",
+                "<color=#ffd940>100 GOLD</color>",
                 unlockBody,
                 unlockShadow,
                 hasHighlightRing: true,
-                fontSize: 22
+                fontSize: 26
             );
 
             TextMeshProUGUI unlockTMP = unlockJuicyBtn != null && unlockJuicyBtn.transform.parent != null
@@ -915,6 +1251,63 @@ namespace Snapple.Juice.Editor
             btn.SetPressedColor(pressed);
         }
 
+        private static JuicyButton CreateFlatButton(
+            Transform parent,
+            string name,
+            Vector2 pos,
+            Vector2 size,
+            string text,
+            Color bodyColor,
+            int fontSize = 22)
+        {
+            DestroyChildIfExists(parent, name);
+
+            GameObject btnObj = new GameObject(name, typeof(RectTransform), typeof(Image));
+            btnObj.transform.SetParent(parent, false);
+
+            RectTransform rt = btnObj.GetComponent<RectTransform>();
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            Image img = btnObj.GetComponent<Image>();
+            img.color = bodyColor;
+            img.raycastTarget = true;
+
+            GameObject labelObj = new GameObject("Label", typeof(RectTransform));
+            labelObj.transform.SetParent(btnObj.transform, false);
+            RectTransform labelRt = labelObj.GetComponent<RectTransform>();
+            labelRt.anchorMin = Vector2.zero;
+            labelRt.anchorMax = Vector2.one;
+            labelRt.offsetMin = Vector2.zero;
+            labelRt.offsetMax = Vector2.zero;
+
+            TextMeshProUGUI tmp = labelObj.AddComponent<TextMeshProUGUI>();
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.characterSpacing = 2f;
+            tmp.color = Color.white;
+            tmp.raycastTarget = false;
+            tmp.text = text;
+
+            JuicyButton jb = btnObj.AddComponent<JuicyButton>();
+            SerializedObject jbSO = new SerializedObject(jb);
+            jbSO.FindProperty("buttonBody").objectReferenceValue = rt;
+            jbSO.FindProperty("buttonShadow").objectReferenceValue = null;
+            jbSO.FindProperty("buttonGraphic").objectReferenceValue = img;
+            jbSO.FindProperty("normalColor").colorValue = bodyColor;
+            jbSO.FindProperty("pressedColor").colorValue = new Color(
+                Mathf.Clamp01(bodyColor.r + 0.10f),
+                Mathf.Clamp01(bodyColor.g + 0.10f),
+                Mathf.Clamp01(bodyColor.b + 0.10f),
+                bodyColor.a
+            );
+            jbSO.FindProperty("pressedScale").vector3Value = new Vector3(0.95f, 0.95f, 1f);
+            jbSO.ApplyModifiedProperties();
+
+            return jb;
+        }
+
         private static JuicyButton CreateTactileButton(
             Transform parent,
             string name,
@@ -1078,6 +1471,7 @@ namespace Snapple.Juice.Editor
             so.FindProperty("baseGPCText").objectReferenceValue = hud.baseGPCText;
             so.FindProperty("goldenChargesText").objectReferenceValue = hud.chargesText;
             so.FindProperty("goldenChargeBadge").objectReferenceValue = hud.chargesBadge;
+            so.FindProperty("goldenChargeBackground").objectReferenceValue = hud.boostPillImage;
             so.ApplyModifiedProperties();
         }
 
@@ -1092,13 +1486,30 @@ namespace Snapple.Juice.Editor
             bpSO.ApplyModifiedProperties();
         }
 
-        private static void WireTabController(TactileTabController tabCtrl, GameObject t1, GameObject t2, GameObject t3, GameObject t4, BottomBarReferences bar)
+        private static DiagonalBlockFadeGraphic CreateTabTransitionOverlay(RectTransform parent)
+        {
+            GameObject overlayObj = EnsureChildGameObject(parent, "TabTransitionOverlay");
+            RectTransform rt = overlayObj.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            rt.SetAsLastSibling();
+
+            DiagonalBlockFadeGraphic graphic = EnsureComponent<DiagonalBlockFadeGraphic>(overlayObj);
+            graphic.raycastTarget = false;
+            overlayObj.SetActive(false);
+            return graphic;
+        }
+
+        private static void WireTabController(TactileTabController tabCtrl, GameObject t1, GameObject t2, GameObject t3, GameObject t4, BottomBarReferences bar, DiagonalBlockFadeGraphic transitionOverlay)
         {
             SerializedObject so = new SerializedObject(tabCtrl);
             so.FindProperty("tab1View").objectReferenceValue = t1;
             so.FindProperty("tab2View").objectReferenceValue = t2;
             so.FindProperty("tab3View").objectReferenceValue = t3;
             so.FindProperty("tab4View").objectReferenceValue = t4;
+            so.FindProperty("transitionOverlay").objectReferenceValue = transitionOverlay;
             so.FindProperty("tab4Bg").objectReferenceValue = bar.tab4Bg;
             so.FindProperty("tab4Btn").objectReferenceValue = bar.tab4Btn;
             so.FindProperty("tab4Label").objectReferenceValue = bar.tab4Label;
@@ -1184,6 +1595,138 @@ namespace Snapple.Juice.Editor
             if (tab3.unlockSlotButton != null)
             {
                 AddPersistentListenerSafe(GetJuicyOnClick(tab3.unlockSlotButton), mgr.OnUnlockSlotClicked);
+            }
+        }
+
+        private struct SettingsOverlayReferences
+        {
+            public GameObject root;
+            public JuicyButton backdropButton;
+            public JuicyButton editLayoutButton;
+            public JuicyButton closeButton;
+        }
+
+        private static SettingsOverlayReferences CreateSettingsOverlay(RectTransform parent)
+        {
+            DestroyChildIfExists(parent, "SettingsOverlay");
+
+            GameObject overlayObj = new GameObject("SettingsOverlay", typeof(RectTransform), typeof(Image));
+            overlayObj.transform.SetParent(parent, false);
+            overlayObj.transform.SetAsLastSibling();
+
+            RectTransform overlayRt = overlayObj.GetComponent<RectTransform>();
+            overlayRt.anchorMin = Vector2.zero;
+            overlayRt.anchorMax = Vector2.one;
+            overlayRt.offsetMin = Vector2.zero;
+            overlayRt.offsetMax = Vector2.zero;
+
+            Image backdropImg = overlayObj.GetComponent<Image>();
+            backdropImg.color = new Color(0.02f, 0.03f, 0.05f, 0.78f);
+            backdropImg.raycastTarget = true;
+
+            JuicyButton backdropBtn = overlayObj.AddComponent<JuicyButton>();
+            SerializedObject bdSO = new SerializedObject(backdropBtn);
+            bdSO.FindProperty("buttonBody").objectReferenceValue = null;
+            bdSO.FindProperty("buttonShadow").objectReferenceValue = null;
+            bdSO.FindProperty("buttonGraphic").objectReferenceValue = backdropImg;
+            bdSO.FindProperty("normalColor").colorValue = backdropImg.color;
+            bdSO.FindProperty("pressedColor").colorValue = backdropImg.color;
+            bdSO.FindProperty("pressedScale").vector3Value = Vector3.one;
+            bdSO.FindProperty("animateSpring").boolValue = false;
+            bdSO.FindProperty("playClickAudio").boolValue = false;
+            bdSO.ApplyModifiedProperties();
+
+            // Centered Card
+            GameObject cardObj = new GameObject("SettingsCard", typeof(RectTransform), typeof(Image));
+            cardObj.transform.SetParent(overlayObj.transform, false);
+            RectTransform cardRt = cardObj.GetComponent<RectTransform>();
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(680, 420);
+
+            Image cardBg = cardObj.GetComponent<Image>();
+            cardBg.color = new Color(0.08f, 0.11f, 0.16f, 0.98f);
+            cardBg.raycastTarget = true;
+            CreateRectOutline(cardObj.transform, "CardOutline", new Color(0.25f, 0.85f, 0.75f, 0.55f), 3f);
+
+            // Title
+            GameObject titleObj = new GameObject("Title", typeof(RectTransform));
+            titleObj.transform.SetParent(cardObj.transform, false);
+            RectTransform titleRt = titleObj.GetComponent<RectTransform>();
+            titleRt.anchoredPosition = new Vector2(0, 140);
+            titleRt.sizeDelta = new Vector2(560, 56);
+            TextMeshProUGUI titleTMP = titleObj.AddComponent<TextMeshProUGUI>();
+            titleTMP.alignment = TextAlignmentOptions.Center;
+            titleTMP.fontSize = 34;
+            titleTMP.fontStyle = FontStyles.Bold;
+            titleTMP.characterSpacing = 6f;
+            titleTMP.color = new Color(0.35f, 0.92f, 0.82f, 1f);
+            titleTMP.raycastTarget = false;
+            titleTMP.text = "SETTINGS";
+
+            // Edit Tab 1 Layout Button
+            JuicyButton editLayoutBtn = CreateFlatButton(
+                cardObj.transform,
+                "EditTab1LayoutButton",
+                new Vector2(0, 15),
+                new Vector2(520, 88),
+                "EDIT TAB 1 LAYOUT",
+                new Color(0.16f, 0.62f, 0.56f, 1f),
+                fontSize: 28
+            );
+
+            // Close Button
+            JuicyButton closeBtn = CreateFlatButton(
+                cardObj.transform,
+                "CloseSettingsButton",
+                new Vector2(0, -115),
+                new Vector2(300, 72),
+                "CLOSE",
+                new Color(0.16f, 0.21f, 0.29f, 1f),
+                fontSize: 24
+            );
+
+            overlayObj.SetActive(false);
+
+            SettingsOverlayReferences refs;
+            refs.root = overlayObj;
+            refs.backdropButton = backdropBtn;
+            refs.editLayoutButton = editLayoutBtn;
+            refs.closeButton = closeBtn;
+            return refs;
+        }
+
+        private static void WireEditAndSettings(
+            Tab1ButtonEditController editCtrl,
+            SettingsPanelController settingsCtrl,
+            TactileTabController tabCtrl,
+            HUDReferences hud,
+            SettingsOverlayReferences overlay)
+        {
+            if (editCtrl != null)
+            {
+                SerializedObject ecSO = new SerializedObject(editCtrl);
+                ecSO.FindProperty("settingsButtonRoot").objectReferenceValue = hud.settingsButton != null ? hud.settingsButton.gameObject : null;
+                ecSO.FindProperty("doneButton").objectReferenceValue = hud.doneButton;
+                ecSO.FindProperty("resetButton").objectReferenceValue = hud.resetButton;
+                ecSO.ApplyModifiedProperties();
+
+                AddPersistentListenerSafe(GetJuicyOnClick(hud.doneButton), editCtrl.OnDoneClicked);
+                AddPersistentListenerSafe(GetJuicyOnClick(hud.resetButton), editCtrl.OnResetClicked);
+            }
+
+            if (settingsCtrl != null)
+            {
+                SerializedObject scSO = new SerializedObject(settingsCtrl);
+                scSO.FindProperty("tabController").objectReferenceValue = tabCtrl;
+                scSO.FindProperty("tab1EditController").objectReferenceValue = editCtrl;
+                scSO.FindProperty("settingsIconImage").objectReferenceValue = hud.settingsIconImage;
+                scSO.FindProperty("settingsOverlay").objectReferenceValue = overlay.root;
+                scSO.ApplyModifiedProperties();
+
+                AddPersistentListenerSafe(GetJuicyOnClick(hud.settingsButton), settingsCtrl.OpenSettings);
+                AddPersistentListenerSafe(GetJuicyOnClick(overlay.backdropButton), settingsCtrl.CloseSettings);
+                AddPersistentListenerSafe(GetJuicyOnClick(overlay.closeButton), settingsCtrl.CloseSettings);
+                AddPersistentListenerSafe(GetJuicyOnClick(overlay.editLayoutButton), settingsCtrl.OnEditLayoutClicked);
             }
         }
 

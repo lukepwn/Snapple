@@ -44,13 +44,44 @@ namespace Snapple.Juice
         private SkinPreset[] presets;
         private int activeIndex;
 
-        public int PresetCount => presets != null ? presets.Length : 0;
-        public int ActiveIndex => activeIndex;
-        public SkinPreset ActivePreset => presets[activeIndex];
+        public int PresetCount
+        {
+            get
+            {
+                EnsureInitialized();
+                return presets != null ? presets.Length : 0;
+            }
+        }
+
+        public int ActiveIndex
+        {
+            get
+            {
+                EnsureInitialized();
+                return activeIndex;
+            }
+        }
+
+        public SkinPreset ActivePreset
+        {
+            get
+            {
+                EnsureInitialized();
+                return presets[activeIndex];
+            }
+        }
 
         public SkinPreset GetPreset(int index)
         {
+            EnsureInitialized();
             return presets[Mathf.Clamp(index, 0, presets.Length - 1)];
+        }
+
+        private void EnsureInitialized()
+        {
+            if (presets != null) return;
+            presets = SkinPresets.CreateDefaults();
+            activeIndex = Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, 0), 0, presets.Length - 1);
         }
 
         private void Awake()
@@ -62,8 +93,7 @@ namespace Snapple.Juice
             }
             Instance = this;
 
-            presets = SkinPresets.CreateDefaults();
-            activeIndex = Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, 0), 0, presets.Length - 1);
+            EnsureInitialized();
         }
 
         private void Start()
@@ -103,9 +133,14 @@ namespace Snapple.Juice
             SetImage(gpcPillImage, p.pill);
             SetImage(boostPillImage, p.boostPill);
 
+            if (ClickerGameManager.Instance != null)
+            {
+                ClickerGameManager.Instance.ApplyChargeColors(p.boostPill, p.pill);
+            }
+
             SetText(tapperHeaderText, p.primary);
-            SetText(dispenserHeaderText, p.secondary);
-            SetText(handHeaderText, p.tertiary);
+            SetText(dispenserHeaderText, p.primary);
+            SetText(handHeaderText, p.primary);
             SetText(skinHeaderText, p.primary);
 
             if (surfaceImages != null)
@@ -145,19 +180,29 @@ namespace Snapple.Juice
                 FloatingScorePool.Instance.SetThemeColors(p.floatingScoreNormal, p.floatingScoreCrit);
             }
 
+            if (SpammableBuyController.Instance != null)
+            {
+                SpammableBuyController.Instance.SetThemeColors(p.primary, p.secondary, p.tertiary, p.surface);
+            }
+
             if (CardHandController.Instance != null)
             {
-                CardHandController.Instance.ApplyTheme(p.cardFocusedBorder, p.cardUnfocusedBorder, p.cardSlotTag, p.cardBackground);
+                CardHandController.Instance.ApplyTheme(p.cardFocusedBorder, p.cardUnfocusedBorder, p.cardSlotTag, p.cardBackground, Color.white, new Color(0.72f, 0.78f, 0.86f, 1f));
             }
 
             if (CardSlotManager.Instance != null)
             {
-                CardSlotManager.Instance.SetThemeColors(p.unlockBody, p.unlockPressed, p.unlockShadow);
+                CardSlotManager.Instance.SetThemeColors(p.unlockBody, p.unlockPressed, p.unlockShadow, p.secondary);
             }
 
             if (DestructibleTargetController.Instance != null)
             {
                 DestructibleTargetController.Instance.ApplyThemedTargetVisuals();
+            }
+
+            if (TractorBeamPool.Instance != null)
+            {
+                TractorBeamPool.Instance.SetThemeColor(p.primary);
             }
         }
 

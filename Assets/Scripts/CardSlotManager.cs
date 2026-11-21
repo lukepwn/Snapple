@@ -20,13 +20,17 @@ namespace Snapple.Juice
         [SerializeField] private Button actionButton;
         [SerializeField] private JuicyButton actionJuicyButton;
 
-        private Color slotUnlockActiveColor = new Color(0.55f, 0.22f, 0.85f, 1f);
-        private Color slotUnlockDisabledColor = new Color(0.22f, 0.16f, 0.28f, 0.6f);
+        private Color slotUnlockActiveColor = new Color(0.25f, 0.85f, 0.75f, 1f);
+        private Color slotUnlockDisabledColor = new Color(0.10f, 0.22f, 0.20f, 0.6f);
+        private string costHexColor = "ffd940";
+        private string slotCostFormat = "ADD CARD #{0}  <size=22><color=#ffd940>{1:N0} GOLD</color></size>";
 
-        public void SetThemeColors(Color normal, Color pressed, Color shadow)
+        public void SetThemeColors(Color normal, Color pressed, Color shadow, Color secondary)
         {
             slotUnlockActiveColor = normal;
             slotUnlockDisabledColor = new Color(normal.r * 0.35f, normal.g * 0.35f, normal.b * 0.35f, 0.6f);
+            costHexColor = ColorUtility.ToHtmlStringRGB(secondary);
+            slotCostFormat = $"ADD CARD #{{0}}  <size=22><color=#{costHexColor}>{{1:N0}} GOLD</color></size>";
 
             if (actionJuicyButton != null)
             {
@@ -34,6 +38,11 @@ namespace Snapple.Juice
                 actionJuicyButton.SetShadowColor(shadow);
             }
             UpdateUI();
+        }
+
+        public void SetThemeColors(Color normal, Color pressed, Color shadow)
+        {
+            SetThemeColors(normal, pressed, shadow, new Color(1f, 0.85f, 0.25f, 1f));
         }
 
         private void OnEnable()
@@ -53,7 +62,7 @@ namespace Snapple.Juice
         private void HandleSkinApplied(SkinPreset preset, bool userInitiated)
         {
             if (preset == null) return;
-            SetThemeColors(preset.unlockBody, preset.unlockPressed, preset.unlockShadow);
+            SetThemeColors(preset.unlockBody, preset.unlockPressed, preset.unlockShadow, preset.secondary);
         }
 
         private void Awake()
@@ -135,7 +144,7 @@ namespace Snapple.Juice
 
             if (buttonLabel != null)
             {
-                buttonLabel.SetText("ADD CARD #{0} ({1:N0} GOLD)", nextSlotNum, cost);
+                buttonLabel.SetText(slotCostFormat, nextSlotNum, cost);
             }
 
             bool canAfford = ClickerGameManager.Instance != null && ClickerGameManager.Instance.CurrentGold >= cost;

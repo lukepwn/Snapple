@@ -18,6 +18,7 @@ namespace Snapple.Juice
         [SerializeField] private int maxCapacity = 60;
 
         private ObjectPool<FloatingScoreItem> pool;
+        private Material sharedScoreMaterial;
         private Color normalScoreColor = new Color(1f, 0.85f, 0.25f, 1f);
         private Color critScoreColor = new Color(0.25f, 0.85f, 0.75f, 1f);
 
@@ -40,6 +41,8 @@ namespace Snapple.Juice
             {
                 poolContainer = GetComponent<RectTransform>();
             }
+
+            CreateSharedMaterial();
 
             pool = new ObjectPool<FloatingScoreItem>(
                 createFunc: CreateItem,
@@ -67,12 +70,40 @@ namespace Snapple.Juice
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            
+
             if (pool != null)
             {
                 pool.Clear();
                 pool = null;
             }
+
+            if (sharedScoreMaterial != null)
+            {
+                Destroy(sharedScoreMaterial);
+                sharedScoreMaterial = null;
+            }
+        }
+
+        private void CreateSharedMaterial()
+        {
+            if (TMP_Settings.defaultFontAsset == null || TMP_Settings.defaultFontAsset.material == null)
+            {
+                return;
+            }
+
+            sharedScoreMaterial = new Material(TMP_Settings.defaultFontAsset.material)
+            {
+                name = "FloatingScore_SharedMat"
+            };
+            sharedScoreMaterial.EnableKeyword(ShaderUtilities.Keyword_Outline);
+            sharedScoreMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.22f);
+            sharedScoreMaterial.SetColor(ShaderUtilities.ID_OutlineColor, new Color32(10, 12, 20, 240));
+
+            sharedScoreMaterial.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+            sharedScoreMaterial.SetColor(ShaderUtilities.ID_UnderlayColor, new Color32(0, 0, 0, 190));
+            sharedScoreMaterial.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.5f);
+            sharedScoreMaterial.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.6f);
+            sharedScoreMaterial.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.25f);
         }
 
         private FloatingScoreItem CreateItem()
@@ -84,16 +115,26 @@ namespace Snapple.Juice
             }
             else
             {
-                // Fallback: Dynamically generate clean TMP Floating Score object
+                // Dynamically generate crisp, non-wrapping TMP Floating Score object
                 GameObject go = new GameObject("FloatingScore_Runtime", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(FloatingScoreItem));
                 go.transform.SetParent(poolContainer, false);
 
+                RectTransform rt = go.GetComponent<RectTransform>();
+                rt.sizeDelta = new Vector2(540f, 120f);
+
                 TextMeshProUGUI tmp = go.GetComponent<TextMeshProUGUI>();
                 tmp.alignment = TextAlignmentOptions.Center;
+                tmp.textWrappingMode = TextWrappingModes.NoWrap;
+                tmp.overflowMode = TextOverflowModes.Overflow;
                 tmp.fontSize = 44;
                 tmp.fontStyle = FontStyles.Bold;
-                tmp.color = new Color(1f, 0.88f, 0.2f, 1f); // Crisp golden yellow
+                tmp.color = new Color(1f, 0.88f, 0.2f, 1f);
                 tmp.raycastTarget = false;
+
+                if (sharedScoreMaterial != null)
+                {
+                    tmp.fontSharedMaterial = sharedScoreMaterial;
+                }
 
                 item = go.GetComponent<FloatingScoreItem>();
             }
@@ -110,13 +151,14 @@ namespace Snapple.Juice
             }
         }
 
-        public void Spawn(Vector2 screenPosition, int amount = 1, bool isCrit = false)
+        public void Spawn(Vector2 screenPosition, double amount = 1.0, bool isCrit = false)
         {
             if (pool == null) return;
             FloatingScoreItem item = pool.Get();
             if (item != null)
             {
-                item.Spawn(screenPosition, amount, isCrit ? critScoreColor : normalScoreColor);
+                Color spawnColor = isCrit ? critScoreColor : normalScoreColor;
+                item.Spawn(screenPosition, amount, spawnColor, isCrit);
             }
         }
     }
