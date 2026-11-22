@@ -67,7 +67,7 @@ namespace Snapple.Juice
             {
                 tierName = "Factory Core",
                 baseHp = 60.0,
-                baseBounty = 300.0,
+                baseBounty = 250.0,
                 baseGoldenCharges = 5,
                 bodyColor = new Color(0.25f, 0.85f, 0.75f, 1f),
                 shadowColor = new Color(0.06f, 0.24f, 0.21f, 1f),
@@ -76,9 +76,9 @@ namespace Snapple.Juice
             new TargetTierDefinition
             {
                 tierName = "Silver Medallion",
-                baseHp = 300.0,
-                baseBounty = 1800.0,
-                baseGoldenCharges = 10,
+                baseHp = 350.0,
+                baseBounty = 1200.0,
+                baseGoldenCharges = 8,
                 bodyColor = new Color(0.72f, 0.78f, 0.86f, 1f),
                 shadowColor = new Color(0.35f, 0.40f, 0.48f, 1f),
                 glowColor = new Color(0.85f, 0.92f, 1f, 0.95f)
@@ -86,9 +86,9 @@ namespace Snapple.Juice
             new TargetTierDefinition
             {
                 tierName = "Gilded Ingot",
-                baseHp = 1200.0,
-                baseBounty = 9000.0,
-                baseGoldenCharges = 15,
+                baseHp = 1800.0,
+                baseBounty = 5500.0,
+                baseGoldenCharges = 12,
                 bodyColor = new Color(0.96f, 0.74f, 0.12f, 1f),
                 shadowColor = new Color(0.55f, 0.38f, 0.04f, 1f),
                 glowColor = new Color(1f, 0.88f, 0.35f, 1f)
@@ -96,9 +96,9 @@ namespace Snapple.Juice
             new TargetTierDefinition
             {
                 tierName = "Bank Strongbox",
-                baseHp = 6000.0,
-                baseBounty = 50000.0,
-                baseGoldenCharges = 25,
+                baseHp = 9000.0,
+                baseBounty = 28000.0,
+                baseGoldenCharges = 18,
                 bodyColor = new Color(0.32f, 0.45f, 0.58f, 1f),
                 shadowColor = new Color(0.14f, 0.20f, 0.28f, 1f),
                 glowColor = new Color(0.45f, 0.85f, 0.95f, 0.95f)
@@ -106,25 +106,28 @@ namespace Snapple.Juice
             new TargetTierDefinition
             {
                 tierName = "Royal Vault Core",
-                baseHp = 30000.0,
-                baseBounty = 300000.0,
-                baseGoldenCharges = 50,
+                baseHp = 45000.0,
+                baseBounty = 150000.0,
+                baseGoldenCharges = 30,
                 bodyColor = new Color(0.68f, 0.35f, 0.92f, 1f),
                 shadowColor = new Color(0.34f, 0.12f, 0.52f, 1f),
                 glowColor = new Color(0.88f, 0.55f, 1f, 1f)
             }
         };
 
+        private const string PrefTierIndex = "Snapple_Target_TierIndex";
+        private const string PrefLoopCount = "Snapple_Target_LoopCount";
+        private const string PrefIntegrity = "Snapple_Target_Integrity";
+
         private int currentTierIndex = 0;
         private int currentLoopCount = 0;
         private double maxIntegrity = 60.0;
         private double currentIntegrity = 60.0;
 
-        // Spring Drop-in & Shake Physics
+        // Spring Drop-in & Recoil Physics
         private Vector2 restPosition = Vector2.zero;
         private Vector2 currentPosition = Vector2.zero;
         private Vector2 positionVelocity = Vector2.zero;
-        private float jitterTimer = 0f;
 
         // Fill bar + reward toast state
         private RectTransform durabilityFillRect;
@@ -192,12 +195,22 @@ namespace Snapple.Juice
             }
 
             SetupProceduralCrackSprites();
-            InitializeTarget(0, 0);
+            LoadTargetState();
         }
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+        }
+
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus) SaveTargetState();
+        }
+
+        private void OnApplicationQuit()
+        {
+            SaveTargetState();
         }
 
         private void OnEnable()
@@ -220,29 +233,17 @@ namespace Snapple.Juice
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.033f);
 
-            // 1. High-frequency micro-jitter at high damage (>75%)
-            Vector2 targetPos = restPosition;
-            float damageRatio = DamageRatio;
-
-            if (damageRatio > 0.75f && currentIntegrity > 0)
-            {
-                jitterTimer += dt * 45f;
-                float jitterMagnitude = (damageRatio - 0.75f) * 16f;
-                targetPos.x += Mathf.Sin(jitterTimer) * jitterMagnitude;
-                targetPos.y += Mathf.Cos(jitterTimer * 1.3f) * (jitterMagnitude * 0.7f);
-            }
-
-            // 2. Harmonic spring position tracking (handles elastic drop-in and jitter)
+            // 1. Harmonic spring position tracking (handles elastic drop-in and hit recoil)
             if (targetBodyTransform != null)
             {
-                Vector2 displacement = currentPosition - targetPos;
+                Vector2 displacement = currentPosition - restPosition;
                 Vector2 springForce = -springStiffness * displacement - springDamping * positionVelocity;
                 positionVelocity += springForce * dt;
                 currentPosition += positionVelocity * dt;
                 targetBodyTransform.anchoredPosition = currentPosition;
             }
 
-            // 3. Reward message timing
+            // 2. Reward message timing
             UpdateRewardToast(dt);
         }
 
@@ -280,7 +281,8 @@ namespace Snapple.Juice
         private void Shatter(Vector3 clickPosition)
         {
             TargetTierDefinition tier = tiers[currentTierIndex];
-            double bounty = CalculateTierBounty(currentTierIndex, currentLoopCount);
+            double bountyMult = CardEffectEngine.Instance != null ? CardEffectEngine.Instance.BountyMultiplier : 1.0;
+            double bounty = System.Math.Round(CalculateTierBounty(currentTierIndex, currentLoopCount) * bountyMult);
             int charges = tier.baseGoldenCharges + (currentLoopCount * 5);
 
             // 1. Award Shatter Jackpot to player economy
@@ -321,16 +323,17 @@ namespace Snapple.Juice
 
             // 5. Respawn next target with spring drop-in from top
             InitializeTarget(nextTier, nextLoop);
+            SaveTargetState();
             TriggerSpringDropIn();
         }
 
-        private void InitializeTarget(int tierIdx, int loop)
+        private void InitializeTarget(int tierIdx, int loop, double initialIntegrity = -1.0)
         {
             currentTierIndex = Mathf.Clamp(tierIdx, 0, tiers.Length - 1);
             currentLoopCount = loop;
 
             maxIntegrity = CalculateTierHp(currentTierIndex, currentLoopCount);
-            currentIntegrity = maxIntegrity;
+            currentIntegrity = (initialIntegrity > 0.0 && initialIntegrity < maxIntegrity) ? initialIntegrity : maxIntegrity;
 
             // Apply active SkinPreset theme colors
             ApplyThemedTargetVisuals();
@@ -348,7 +351,7 @@ namespace Snapple.Juice
 
             if (creatureChamber != null)
             {
-                creatureChamber.SetupTierHerd(currentTierIndex, currentLoopCount, maxIntegrity);
+                creatureChamber.SetupTierHerd(currentTierIndex, currentLoopCount, maxIntegrity, currentIntegrity);
             }
         }
 
@@ -533,13 +536,37 @@ namespace Snapple.Juice
         public double CalculateTierHp(int tierIdx, int loop)
         {
             double baseHp = tiers[tierIdx].baseHp;
-            return Math.Round(baseHp * Math.Pow(3.5, loop));
+            return Math.Round(baseHp * Math.Pow(10.0, loop));
         }
 
         public double CalculateTierBounty(int tierIdx, int loop)
         {
             double baseBounty = tiers[tierIdx].baseBounty;
-            return Math.Round(baseBounty * Math.Pow(4.0, loop));
+            return Math.Round(baseBounty * Math.Pow(5.0, loop));
+        }
+
+        private void SaveTargetState()
+        {
+            PlayerPrefs.SetInt(PrefTierIndex, currentTierIndex);
+            PlayerPrefs.SetInt(PrefLoopCount, currentLoopCount);
+            PlayerPrefs.SetString(PrefIntegrity, currentIntegrity.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            PlayerPrefs.Save();
+        }
+
+        private void LoadTargetState()
+        {
+            int savedTier = Mathf.Clamp(PlayerPrefs.GetInt(PrefTierIndex, 0), 0, tiers.Length - 1);
+            int savedLoop = Mathf.Max(0, PlayerPrefs.GetInt(PrefLoopCount, 0));
+
+            double savedIntegrity = -1.0;
+            string rawIntegrity = PlayerPrefs.GetString(PrefIntegrity, string.Empty);
+            if (!string.IsNullOrEmpty(rawIntegrity) &&
+                double.TryParse(rawIntegrity, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double parsedIntegrity))
+            {
+                savedIntegrity = parsedIntegrity;
+            }
+
+            InitializeTarget(savedTier, savedLoop, savedIntegrity);
         }
 
         /// <summary>
@@ -640,5 +667,6 @@ namespace Snapple.Juice
         public int CurrentLoopCount => currentLoopCount;
         public double CurrentIntegrity => currentIntegrity;
         public double MaxIntegrity => maxIntegrity;
+        public Vector3 TargetPosition => targetBodyTransform != null ? targetBodyTransform.position : transform.position;
     }
 }

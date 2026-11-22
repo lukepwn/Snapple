@@ -25,6 +25,11 @@ namespace Snapple.Juice
         public int PresetIndex => presetIndex;
         public RectTransform SwatchRect => swatch != null ? swatch.rectTransform : null;
 
+        public void SetPresetIndex(int index)
+        {
+            presetIndex = index;
+        }
+
         /// <summary>Wired to the equip button's onClick.</summary>
         public void OnEquipClicked()
         {
@@ -44,12 +49,13 @@ namespace Snapple.Juice
             if (nameText != null)
             {
                 nameText.SetText(preset.displayName);
-                nameText.color = Color.white;
+                nameText.color = active.textPrimary;
             }
 
             if (descText != null)
             {
                 descText.SetText(preset.description);
+                descText.color = active.textSecondary;
             }
 
             if (cardBackground != null)

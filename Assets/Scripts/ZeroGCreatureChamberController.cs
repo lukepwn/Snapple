@@ -187,8 +187,10 @@ namespace Snapple.Juice
 
         /// <summary>
         /// Sets up a newly spawned or advancing tier herd.
+        /// When initialIntegrity is provided (e.g. loading a partially damaged saved target),
+        /// spawns the exact proportional remaining creature count so the first hit does not trigger a catch-up cascade.
         /// </summary>
-        public void SetupTierHerd(int tierIdx, int loop, double targetMaxHp)
+        public void SetupTierHerd(int tierIdx, int loop, double targetMaxHp, double initialIntegrity = -1.0)
         {
             EnsureInitialized();
 
@@ -196,7 +198,7 @@ namespace Snapple.Juice
             currentLoopCount = loop;
             currentSpeciesIndex = currentLoopCount % SpeciesRoster.Length;
             maxIntegrity = targetMaxHp;
-            currentIntegrity = maxIntegrity;
+            currentIntegrity = (initialIntegrity > 0.0 && initialIntegrity < maxIntegrity) ? initialIntegrity : maxIntegrity;
             pendingBeams = 0;
             cascadeTimer = 0f;
 
@@ -225,11 +227,14 @@ namespace Snapple.Juice
 
             Color tint = SpeciesRoster[currentSpeciesIndex].baseTint;
 
-            // Spawn full herd capacity
+            // Spawn creatures proportional to remaining integrity
             float scale = creatureVisualScale;
             if (herdCapacity >= 30) scale *= 0.82f;
 
-            for (int i = 0; i < herdCapacity; i++)
+            float remainingRatio = maxIntegrity > 0.0 ? Mathf.Clamp01((float)(currentIntegrity / maxIntegrity)) : 1f;
+            int spawnCount = Mathf.Clamp(Mathf.CeilToInt(remainingRatio * herdCapacity), 1, herdCapacity);
+
+            for (int i = 0; i < spawnCount; i++)
             {
                 FloatingCreatureItem creature = creaturePool.Get();
 
@@ -361,8 +366,6 @@ namespace Snapple.Juice
 
             beamingHerd.Add(creature);
             creature.TriggerBeamOut(HandleCreatureBeamComplete);
-
-            JuicyAudioManager.Instance?.PlayCreaturePop(currentSpeciesIndex);
 
             if (JuicyParticleController.Instance != null)
             {

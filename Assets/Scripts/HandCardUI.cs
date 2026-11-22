@@ -20,6 +20,9 @@ namespace Snapple.Juice
         [Header("UI References")]
         [SerializeField] private RectTransform rectTransform;
         [SerializeField] private Image cardBorder;
+        [SerializeField] private Image rarityAccentBar;
+        [SerializeField] private Image statPanelBg;
+        [SerializeField] private Image statusPillBg;
         [SerializeField] private TextMeshProUGUI slotNumberText;
         [SerializeField] private TextMeshProUGUI cardTitleText;
         [SerializeField] private TextMeshProUGUI cardDescText;
@@ -56,7 +59,12 @@ namespace Snapple.Juice
         private Color unfocusedBorderColor = new Color(0.20f, 0.25f, 0.33f, 1f);
         private Color slotTagColor = new Color(0.25f, 0.85f, 0.75f, 1f);
         private Color cardBgColor = new Color(0.10f, 0.13f, 0.18f, 0.98f);
+        private Color pillBgColor = new Color(0.12f, 0.16f, 0.22f, 0.92f);
+        private Color passiveTextColor = new Color(0.72f, 0.78f, 0.86f, 1f);
+        private Color focusedPillTextColor = new Color(0.08f, 0.08f, 0.10f, 1f);
         private bool isCurrentlyFocused = false;
+        private bool hasRarityColor = false;
+        private Color rarityColor = Color.white;
 
         private const float SettleEpsilonPos = 0.001f;
         private const float SettleEpsilonRot = 0.01f;
@@ -74,10 +82,13 @@ namespace Snapple.Juice
             targetScale = currentScale;
         }
 
-        public void SetReferences(RectTransform rt, Image border, TextMeshProUGUI slot, TextMeshProUGUI title, TextMeshProUGUI desc, TextMeshProUGUI status)
+        public void SetReferences(RectTransform rt, Image border, TextMeshProUGUI slot, TextMeshProUGUI title, TextMeshProUGUI desc, TextMeshProUGUI status, Image accentBar = null, Image statBg = null, Image statusBg = null)
         {
             rectTransform = rt;
             cardBorder = border;
+            rarityAccentBar = accentBar;
+            statPanelBg = statBg;
+            statusPillBg = statusBg;
             slotNumberText = slot;
             cardTitleText = title;
             cardDescText = desc;
@@ -101,30 +112,88 @@ namespace Snapple.Juice
 
             if (cardDescText != null)
             {
-                cardDescText.SetText("Modular perk card slot ready for strategic customization.");
+                cardDescText.SetText("Passive perk slot.");
             }
+        }
+
+        public void BindCardData(CardDefinition def, int level, bool isFocused)
+        {
+            isCurrentlyFocused = isFocused;
+            hasRarityColor = true;
+            rarityColor = def.accentColor;
+
+            if (rarityAccentBar != null)
+            {
+                rarityAccentBar.color = rarityColor;
+            }
+
+            if (slotNumberText != null)
+            {
+                slotNumberText.SetText(CardPoolCatalog.GetLevelRarityFormat(def.rarity), level);
+                slotNumberText.color = rarityColor;
+            }
+
+            if (cardTitleText != null)
+            {
+                cardTitleText.SetText(def.title);
+            }
+
+            if (cardDescText != null)
+            {
+                float effectiveVal = def.EvaluateValue(level) * (isFocused ? 2f : 1f);
+                cardDescText.SetText(def.statFormat, effectiveVal);
+            }
+
+            ApplyStatusVisual(isFocused);
         }
 
         public void SetThemeColors(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg)
         {
-            SetThemeColors(focusedBorder, unfocusedBorder, slotTag, cardBg, Color.white, new Color(0.72f, 0.78f, 0.86f, 1f));
+            SetThemeColors(focusedBorder, unfocusedBorder, slotTag, cardBg, Color.white, new Color(0.72f, 0.78f, 0.86f, 1f), pillBgColor, focusedPillTextColor);
         }
 
         public void SetThemeColors(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg, Color titleColor, Color descColor)
+        {
+            SetThemeColors(focusedBorder, unfocusedBorder, slotTag, cardBg, titleColor, descColor, pillBgColor, focusedPillTextColor);
+        }
+
+        public void SetThemeColors(Color focusedBorder, Color unfocusedBorder, Color slotTag, Color cardBg, Color titleColor, Color descColor, Color pillBg, Color focusedPillText)
         {
             focusedBorderColor = focusedBorder;
             unfocusedBorderColor = unfocusedBorder;
             slotTagColor = slotTag;
             cardBgColor = cardBg;
+            pillBgColor = pillBg;
+            passiveTextColor = descColor;
+            focusedPillTextColor = focusedPillText;
 
             Image bg = GetComponent<Image>();
             if (bg != null) bg.color = cardBgColor;
 
-            if (slotNumberText != null) slotNumberText.color = slotTagColor;
+            if (rarityAccentBar != null) rarityAccentBar.color = hasRarityColor ? rarityColor : slotTagColor;
+            if (statPanelBg != null) statPanelBg.color = pillBgColor;
+            if (slotNumberText != null) slotNumberText.color = hasRarityColor ? rarityColor : slotTagColor;
             if (cardBorder != null) cardBorder.color = isCurrentlyFocused ? focusedBorderColor : unfocusedBorderColor;
-            if (statusText != null) statusText.color = isCurrentlyFocused ? focusedBorderColor : unfocusedBorderColor;
             if (cardTitleText != null) cardTitleText.color = titleColor;
             if (cardDescText != null) cardDescText.color = descColor;
+
+            ApplyStatusVisual(isCurrentlyFocused);
+        }
+
+        private void ApplyStatusVisual(bool isFocused)
+        {
+            if (statusPillBg != null)
+            {
+                statusPillBg.color = isFocused ? focusedBorderColor : pillBgColor;
+            }
+
+            if (statusText != null)
+            {
+                statusText.SetText(isFocused ? "FOCUSED \u00B7 2X" : "PASSIVE \u00B7 1X");
+                statusText.color = statusPillBg != null
+                    ? (isFocused ? focusedPillTextColor : passiveTextColor)
+                    : (isFocused ? focusedBorderColor : passiveTextColor);
+            }
         }
 
         public void SetTargetState(Vector2 targetPos, float targetRot, Vector3 scale, bool isFocused, int siblingIndex = -1, bool instantSnap = false)
@@ -145,11 +214,7 @@ namespace Snapple.Juice
                 cardBorder.color = isFocused ? focusedBorderColor : unfocusedBorderColor;
             }
 
-            if (statusText != null)
-            {
-                statusText.SetText(isFocused ? "FOCUSED" : "IN HAND");
-                statusText.color = isFocused ? focusedBorderColor : unfocusedBorderColor;
-            }
+            ApplyStatusVisual(isFocused);
 
             if (instantSnap)
             {

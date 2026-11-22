@@ -31,6 +31,7 @@ namespace Snapple.Juice.Editor
             SpammableBuyController spamCtrl = EnsureComponent<SpammableBuyController>(managersRoot);
             CardHandController handCtrl = EnsureComponent<CardHandController>(managersRoot);
             CardSlotManager slotMgr = EnsureComponent<CardSlotManager>(managersRoot);
+            CardEffectEngine cardEngine = EnsureComponent<CardEffectEngine>(managersRoot);
             SkinManager skinMgr = EnsureComponent<SkinManager>(managersRoot);
             TractorBeamPool beamPool = EnsureComponent<TractorBeamPool>(managersRoot);
             SettingsPanelController settingsCtrl = EnsureComponent<SettingsPanelController>(managersRoot);
@@ -116,7 +117,7 @@ namespace Snapple.Juice.Editor
 
         private static void EnsureEventSystem()
         {
-            if (Object.FindFirstObjectByType<EventSystem>() == null)
+            if (Object.FindAnyObjectByType<EventSystem>() == null)
             {
                 GameObject esObj = new GameObject("EventSystem");
                 esObj.AddComponent<EventSystem>();
@@ -131,7 +132,7 @@ namespace Snapple.Juice.Editor
 
         private static Canvas EnsureCanvas()
         {
-            Canvas canvas = Object.FindFirstObjectByType<Canvas>();
+            Canvas canvas = Object.FindAnyObjectByType<Canvas>();
             if (canvas == null)
             {
                 GameObject canvasObj = new GameObject("Canvas_Game");
@@ -857,6 +858,7 @@ namespace Snapple.Juice.Editor
             public TextMeshProUGUI critBonusText;
             public TextMeshProUGUI header;
             public Image summaryImage;
+            public DispenserSummaryChassis summaryChassis;
         }
 
         private static Tab2References CreateTab2View(RectTransform parent)
@@ -904,44 +906,191 @@ namespace Snapple.Juice.Editor
                 dispenserBtn.SetPressedColor(new Color(0.40f, 0.92f, 0.83f, 1f));
             }
 
-            // Summary Stats Box
+            // Summary Stats Card: rebuilt from scratch every run so no stale children linger
+            DestroyChildIfExists(tabRt, "SummaryBox");
+
             GameObject summaryBox = EnsureChildGameObject(tabRt, "SummaryBox");
             RectTransform sBoxRt = summaryBox.GetComponent<RectTransform>();
-            sBoxRt.anchoredPosition = new Vector2(0, -240);
-            sBoxRt.sizeDelta = new Vector2(900, 160);
+            sBoxRt.anchoredPosition = new Vector2(0f, -255f);
+            sBoxRt.sizeDelta = new Vector2(900f, 206f);
             Image sBoxImg = EnsureComponent<Image>(summaryBox);
             sBoxImg.color = new Color(0.10f, 0.13f, 0.18f, 0.95f);
+            sBoxImg.raycastTarget = false;
+            Mask sBoxMask = EnsureComponent<Mask>(summaryBox);
+            sBoxMask.showMaskGraphic = true;
 
-            // Summary Texts
-            TextMeshProUGUI rollsTMP = EnsureComponent<TextMeshProUGUI>(EnsureChildGameObject(summaryBox.transform, "RollsText"));
-            RectTransform rollsRt = rollsTMP.GetComponent<RectTransform>();
-            rollsRt.anchoredPosition = new Vector2(0, 45);
-            rollsRt.sizeDelta = new Vector2(800, 40);
-            rollsTMP.alignment = TextAlignmentOptions.Center;
-            rollsTMP.fontSize = 24;
+            // Header Band + Divider (matches Tab 1 ZeroGCreatureChamber chrome)
+            GameObject headerBandObj = EnsureChildGameObject(summaryBox.transform, "HeaderBand");
+            RectTransform headerBandRt = headerBandObj.GetComponent<RectTransform>();
+            headerBandRt.anchorMin = new Vector2(0f, 1f);
+            headerBandRt.anchorMax = new Vector2(1f, 1f);
+            headerBandRt.pivot = new Vector2(0.5f, 1f);
+            headerBandRt.anchoredPosition = Vector2.zero;
+            headerBandRt.sizeDelta = new Vector2(0f, 46f);
+            Image headerBandImg = EnsureComponent<Image>(headerBandObj);
+            headerBandImg.color = new Color(0.11f, 0.15f, 0.21f, 0.95f);
+            headerBandImg.raycastTarget = false;
+
+            CreateLineEdge(summaryBox.transform, "HeaderDivider", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -47.5f), new Vector2(0f, -46f), new Color(0.25f, 0.85f, 0.75f, 0.25f));
+            Image headerDividerImg = summaryBox.transform.Find("HeaderDivider")?.GetComponent<Image>();
+
+            // Header Title (Top Left)
+            GameObject headerTitleObj = EnsureChildGameObject(headerBandObj.transform, "HeaderTitle");
+            RectTransform headerTitleRt = headerTitleObj.GetComponent<RectTransform>();
+            headerTitleRt.anchorMin = new Vector2(0f, 0f);
+            headerTitleRt.anchorMax = new Vector2(0.55f, 1f);
+            headerTitleRt.offsetMin = new Vector2(24f, 0f);
+            headerTitleRt.offsetMax = Vector2.zero;
+            TextMeshProUGUI headerTitleTMP = EnsureComponent<TextMeshProUGUI>(headerTitleObj);
+            headerTitleTMP.alignment = TextAlignmentOptions.Left;
+            headerTitleTMP.fontSize = 18;
+            headerTitleTMP.fontStyle = FontStyles.Bold;
+            headerTitleTMP.characterSpacing = 3f;
+            headerTitleTMP.color = new Color(0.72f, 0.78f, 0.86f, 1f);
+            headerTitleTMP.raycastTarget = false;
+            headerTitleTMP.text = "DISPENSER STATS";
+
+            // Rolls Counter (Top Right, right-pivoted so spring pulse expands cleanly inward)
+            GameObject rollsObj = EnsureChildGameObject(headerBandObj.transform, "RollsText");
+            RectTransform rollsRt = rollsObj.GetComponent<RectTransform>();
+            rollsRt.anchorMin = new Vector2(0.55f, 0f);
+            rollsRt.anchorMax = new Vector2(1f, 1f);
+            rollsRt.pivot = new Vector2(1f, 0.5f);
+            rollsRt.offsetMin = Vector2.zero;
+            rollsRt.offsetMax = new Vector2(-24f, 0f);
+            TextMeshProUGUI rollsTMP = EnsureComponent<TextMeshProUGUI>(rollsObj);
+            rollsTMP.alignment = TextAlignmentOptions.Right;
+            rollsTMP.fontSize = 20;
             rollsTMP.fontStyle = FontStyles.Bold;
+            rollsTMP.characterSpacing = 1.5f;
             rollsTMP.color = new Color(0.25f, 0.85f, 0.75f, 1f);
-            rollsTMP.text = "Total Rolls: 0";
+            rollsTMP.raycastTarget = false;
+            rollsTMP.text = "0 ROLLS";
 
-            TextMeshProUGUI bankedTMP = EnsureComponent<TextMeshProUGUI>(EnsureChildGameObject(summaryBox.transform, "BankedText"));
-            RectTransform bankedRt = bankedTMP.GetComponent<RectTransform>();
-            bankedRt.anchoredPosition = new Vector2(-200, -20);
-            bankedRt.sizeDelta = new Vector2(380, 50);
+            // Proportional 2-Column Stat Tiles Row
+            GameObject statsRowObj = EnsureChildGameObject(summaryBox.transform, "StatsRow");
+            RectTransform statsRowRt = statsRowObj.GetComponent<RectTransform>();
+            statsRowRt.anchorMin = Vector2.zero;
+            statsRowRt.anchorMax = Vector2.one;
+            statsRowRt.offsetMin = new Vector2(16f, 16f);
+            statsRowRt.offsetMax = new Vector2(-16f, -62f);
+
+            // Left Stat Tile: Banked 5x Charges
+            GameObject chargesTileObj = EnsureChildGameObject(statsRowObj.transform, "ChargesTile");
+            RectTransform chargesTileRt = chargesTileObj.GetComponent<RectTransform>();
+            chargesTileRt.anchorMin = new Vector2(0f, 0f);
+            chargesTileRt.anchorMax = new Vector2(0.5f, 1f);
+            chargesTileRt.offsetMin = Vector2.zero;
+            chargesTileRt.offsetMax = new Vector2(-8f, 0f);
+            Image chargesTileImg = EnsureComponent<Image>(chargesTileObj);
+            chargesTileImg.color = new Color(0.12f, 0.16f, 0.22f, 0.9f);
+            chargesTileImg.raycastTarget = false;
+
+            GameObject chargesCaptionObj = EnsureChildGameObject(chargesTileObj.transform, "ChargesCaption");
+            RectTransform chargesCaptionRt = chargesCaptionObj.GetComponent<RectTransform>();
+            chargesCaptionRt.anchorMin = new Vector2(0f, 0.58f);
+            chargesCaptionRt.anchorMax = new Vector2(1f, 0.92f);
+            chargesCaptionRt.offsetMin = new Vector2(12f, 0f);
+            chargesCaptionRt.offsetMax = new Vector2(-12f, 0f);
+            TextMeshProUGUI chargesCaptionTMP = EnsureComponent<TextMeshProUGUI>(chargesCaptionObj);
+            chargesCaptionTMP.alignment = TextAlignmentOptions.Center;
+            chargesCaptionTMP.fontSize = 15;
+            chargesCaptionTMP.fontStyle = FontStyles.Bold;
+            chargesCaptionTMP.characterSpacing = 2.5f;
+            chargesCaptionTMP.color = new Color(0.72f, 0.78f, 0.86f, 1f);
+            chargesCaptionTMP.raycastTarget = false;
+            chargesCaptionTMP.text = "BANKED 5X CHARGES";
+
+            GameObject bankedObj = EnsureChildGameObject(chargesTileObj.transform, "BankedText");
+            RectTransform bankedRt = bankedObj.GetComponent<RectTransform>();
+            bankedRt.anchorMin = new Vector2(0f, 0.08f);
+            bankedRt.anchorMax = new Vector2(1f, 0.60f);
+            bankedRt.offsetMin = new Vector2(12f, 0f);
+            bankedRt.offsetMax = new Vector2(-12f, 0f);
+            TextMeshProUGUI bankedTMP = EnsureComponent<TextMeshProUGUI>(bankedObj);
             bankedTMP.alignment = TextAlignmentOptions.Center;
-            bankedTMP.fontSize = 26;
+            bankedTMP.fontSize = 36;
+            bankedTMP.enableAutoSizing = true;
+            bankedTMP.fontSizeMin = 20;
+            bankedTMP.fontSizeMax = 36;
+            bankedTMP.textWrappingMode = TextWrappingModes.NoWrap;
             bankedTMP.fontStyle = FontStyles.Bold;
             bankedTMP.color = new Color(1f, 0.85f, 0.25f, 1f);
-            bankedTMP.text = "0 Charges";
+            bankedTMP.raycastTarget = false;
+            bankedTMP.text = "0";
 
-            TextMeshProUGUI critTMP = EnsureComponent<TextMeshProUGUI>(EnsureChildGameObject(summaryBox.transform, "CritText"));
-            RectTransform critRt = critTMP.GetComponent<RectTransform>();
-            critRt.anchoredPosition = new Vector2(200, -20);
-            critRt.sizeDelta = new Vector2(380, 50);
+            // Right Stat Tile: Crit Chance Bonus
+            GameObject critTileObj = EnsureChildGameObject(statsRowObj.transform, "CritTile");
+            RectTransform critTileRt = critTileObj.GetComponent<RectTransform>();
+            critTileRt.anchorMin = new Vector2(0.5f, 0f);
+            critTileRt.anchorMax = new Vector2(1f, 1f);
+            critTileRt.offsetMin = new Vector2(8f, 0f);
+            critTileRt.offsetMax = Vector2.zero;
+            Image critTileImg = EnsureComponent<Image>(critTileObj);
+            critTileImg.color = new Color(0.12f, 0.16f, 0.22f, 0.9f);
+            critTileImg.raycastTarget = false;
+
+            GameObject critCaptionObj = EnsureChildGameObject(critTileObj.transform, "CritCaption");
+            RectTransform critCaptionRt = critCaptionObj.GetComponent<RectTransform>();
+            critCaptionRt.anchorMin = new Vector2(0f, 0.58f);
+            critCaptionRt.anchorMax = new Vector2(1f, 0.92f);
+            critCaptionRt.offsetMin = new Vector2(12f, 0f);
+            critCaptionRt.offsetMax = new Vector2(-12f, 0f);
+            TextMeshProUGUI critCaptionTMP = EnsureComponent<TextMeshProUGUI>(critCaptionObj);
+            critCaptionTMP.alignment = TextAlignmentOptions.Center;
+            critCaptionTMP.fontSize = 15;
+            critCaptionTMP.fontStyle = FontStyles.Bold;
+            critCaptionTMP.characterSpacing = 2.5f;
+            critCaptionTMP.color = new Color(0.72f, 0.78f, 0.86f, 1f);
+            critCaptionTMP.raycastTarget = false;
+            critCaptionTMP.text = "CRIT CHANCE BONUS";
+
+            GameObject critObj = EnsureChildGameObject(critTileObj.transform, "CritText");
+            RectTransform critRt = critObj.GetComponent<RectTransform>();
+            critRt.anchorMin = new Vector2(0f, 0.08f);
+            critRt.anchorMax = new Vector2(1f, 0.60f);
+            critRt.offsetMin = new Vector2(12f, 0f);
+            critRt.offsetMax = new Vector2(-12f, 0f);
+            TextMeshProUGUI critTMP = EnsureComponent<TextMeshProUGUI>(critObj);
             critTMP.alignment = TextAlignmentOptions.Center;
-            critTMP.fontSize = 26;
+            critTMP.fontSize = 30;
+            critTMP.enableAutoSizing = true;
+            critTMP.fontSizeMin = 18;
+            critTMP.fontSizeMax = 30;
+            critTMP.textWrappingMode = TextWrappingModes.NoWrap;
             critTMP.fontStyle = FontStyles.Bold;
             critTMP.color = new Color(0.35f, 0.88f, 0.80f, 1f);
-            critTMP.text = "+0.0% Crit (5.0%)";
+            critTMP.raycastTarget = false;
+            critTMP.text = "+0.0% (5.0%)";
+
+            // Rounded outer border sits on top of everything
+            GameObject borderObj = EnsureChildGameObject(summaryBox.transform, "CardBorder");
+            RectTransform borderRt = borderObj.GetComponent<RectTransform>();
+            borderRt.anchorMin = Vector2.zero;
+            borderRt.anchorMax = Vector2.one;
+            borderRt.offsetMin = Vector2.zero;
+            borderRt.offsetMax = Vector2.zero;
+            Image borderImg = EnsureComponent<Image>(borderObj);
+            borderImg.color = new Color(0.25f, 0.85f, 0.75f, 0.42f);
+            borderImg.raycastTarget = false;
+            borderObj.transform.SetAsLastSibling();
+
+            // Runtime skinning & zero-GC spring pulse controller
+            DispenserSummaryChassis summaryChassis = EnsureComponent<DispenserSummaryChassis>(summaryBox);
+            SerializedObject scSO = new SerializedObject(summaryChassis);
+            scSO.FindProperty("cardImage").objectReferenceValue = sBoxImg;
+            scSO.FindProperty("borderImage").objectReferenceValue = borderImg;
+            scSO.FindProperty("headerBandImage").objectReferenceValue = headerBandImg;
+            scSO.FindProperty("headerDividerImage").objectReferenceValue = headerDividerImg;
+            scSO.FindProperty("chargesTileImage").objectReferenceValue = chargesTileImg;
+            scSO.FindProperty("critTileImage").objectReferenceValue = critTileImg;
+            scSO.FindProperty("headerTitleText").objectReferenceValue = headerTitleTMP;
+            scSO.FindProperty("chargesCaptionText").objectReferenceValue = chargesCaptionTMP;
+            scSO.FindProperty("critCaptionText").objectReferenceValue = critCaptionTMP;
+            scSO.FindProperty("rollsTextTransform").objectReferenceValue = rollsRt;
+            scSO.FindProperty("chargesTileTransform").objectReferenceValue = chargesTileRt;
+            scSO.FindProperty("critTileTransform").objectReferenceValue = critTileRt;
+            scSO.ApplyModifiedProperties();
 
             Tab2References refs;
             refs.root = tabObj;
@@ -953,6 +1102,7 @@ namespace Snapple.Juice.Editor
             refs.critBonusText = critTMP;
             refs.header = tab2Header;
             refs.summaryImage = sBoxImg;
+            refs.summaryChassis = summaryChassis;
             return refs;
         }
 
@@ -960,10 +1110,14 @@ namespace Snapple.Juice.Editor
         {
             public GameObject root;
             public RectTransform handContainer;
+            public GameObject emptyHandPrompt;
             public TextMeshProUGUI unlockSlotLabel;
             public JuicyButton unlockSlotButton;
+            public TextMeshProUGUI upgradeLabel;
+            public JuicyButton upgradeButton;
             public TextMeshProUGUI header;
             public Image deckImage;
+            public DeckControlChassis deckChassis;
         }
 
         private static Tab3References CreateTab3View(RectTransform parent)
@@ -986,52 +1140,173 @@ namespace Snapple.Juice.Editor
             // Hand Container
             GameObject containerObj = EnsureChildGameObject(tabRt, "HandContainer");
             RectTransform containerRt = containerObj.GetComponent<RectTransform>();
-            containerRt.anchoredPosition = new Vector2(0, 80);
-            containerRt.sizeDelta = new Vector2(900, 540);
+            containerRt.anchoredPosition = new Vector2(0, 95);
+            containerRt.sizeDelta = new Vector2(900, 520);
 
-            // Compact Add Card bar at (0, -250) matching Tab 2 width
+            // Empty Hand Prompt (visible only when 0 cards are unlocked)
+            DestroyChildIfExists(containerRt, "EmptyHandPrompt");
+            GameObject emptyPromptObj = EnsureChildGameObject(containerRt, "EmptyHandPrompt");
+            RectTransform emptyRt = emptyPromptObj.GetComponent<RectTransform>();
+            emptyRt.anchoredPosition = new Vector2(0f, -10f);
+            emptyRt.sizeDelta = new Vector2(580f, 180f);
+            Image emptyBg = EnsureComponent<Image>(emptyPromptObj);
+            emptyBg.color = new Color(0.10f, 0.13f, 0.18f, 0.95f);
+            emptyBg.raycastTarget = false;
+
+            GameObject emptyBorderObj = EnsureChildGameObject(emptyPromptObj.transform, "Border");
+            RectTransform emptyBorderRt = emptyBorderObj.GetComponent<RectTransform>();
+            emptyBorderRt.anchorMin = Vector2.zero;
+            emptyBorderRt.anchorMax = Vector2.one;
+            emptyBorderRt.offsetMin = Vector2.zero;
+            emptyBorderRt.offsetMax = Vector2.zero;
+            Image emptyBorderImg = EnsureComponent<Image>(emptyBorderObj);
+            emptyBorderImg.color = new Color(0.25f, 0.85f, 0.75f, 0.38f);
+            emptyBorderImg.raycastTarget = false;
+
+            TextMeshProUGUI emptyTitleTMP = EnsureLabel(emptyPromptObj.transform, "EmptyTitle", new Vector2(0f, 32f), new Vector2(520f, 38f), 22f, FontStyles.Bold, new Color(0.25f, 0.85f, 0.75f, 1f), TextAlignmentOptions.Center);
+            emptyTitleTMP.characterSpacing = 3.5f;
+            emptyTitleTMP.text = "NO CARDS IN HAND";
+
+            TextMeshProUGUI emptySubTMP = EnsureLabel(emptyPromptObj.transform, "EmptySubtitle", new Vector2(0f, -24f), new Vector2(500f, 64f), 20f, FontStyles.Normal, new Color(0.72f, 0.78f, 0.86f, 1f), TextAlignmentOptions.Center);
+            emptySubTMP.text = "Tap ADD CARD #1 below to draft your first passive perk.";
+
+            // Rounded Deck Control Dock at (0, -255), matching Tab 2 SummaryBox width & chrome
+            DestroyChildIfExists(tabRt, "DeckControlBox");
             GameObject deckControls = EnsureChildGameObject(tabRt, "DeckControlBox");
             RectTransform deckRt = deckControls.GetComponent<RectTransform>();
-            deckRt.anchoredPosition = new Vector2(0, -250);
-            deckRt.sizeDelta = new Vector2(900, 100);
+            deckRt.anchoredPosition = new Vector2(0f, -255f);
+            deckRt.sizeDelta = new Vector2(900f, 176f);
             Image deckBg = EnsureComponent<Image>(deckControls);
             deckBg.color = new Color(0.10f, 0.13f, 0.18f, 0.95f);
+            deckBg.raycastTarget = false;
+            Mask deckMask = EnsureComponent<Mask>(deckControls);
+            deckMask.showMaskGraphic = true;
 
-            // Legacy prev/next chevron row is no longer used (hover-scrub replaced it)
-            DestroyChildIfExists(deckControls.transform, "NavRow");
+            // Header Band + Divider
+            GameObject deckHeaderBand = EnsureChildGameObject(deckControls.transform, "HeaderBand");
+            RectTransform deckHeaderBandRt = deckHeaderBand.GetComponent<RectTransform>();
+            deckHeaderBandRt.anchorMin = new Vector2(0f, 1f);
+            deckHeaderBandRt.anchorMax = new Vector2(1f, 1f);
+            deckHeaderBandRt.pivot = new Vector2(0.5f, 1f);
+            deckHeaderBandRt.anchoredPosition = Vector2.zero;
+            deckHeaderBandRt.sizeDelta = new Vector2(0f, 46f);
+            Image deckHeaderBandImg = EnsureComponent<Image>(deckHeaderBand);
+            deckHeaderBandImg.color = new Color(0.11f, 0.15f, 0.21f, 0.95f);
+            deckHeaderBandImg.raycastTarget = false;
 
-            // Tactile Add Card Button inside deckControls
+            CreateLineEdge(deckControls.transform, "HeaderDivider", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -47.5f), new Vector2(0f, -46f), new Color(0.25f, 0.85f, 0.75f, 0.25f));
+            Image deckHeaderDividerImg = deckControls.transform.Find("HeaderDivider")?.GetComponent<Image>();
+
+            // Header Title (Top Left)
+            GameObject deckTitleObj = EnsureChildGameObject(deckHeaderBand.transform, "HeaderTitle");
+            RectTransform deckTitleRt = deckTitleObj.GetComponent<RectTransform>();
+            deckTitleRt.anchorMin = new Vector2(0f, 0f);
+            deckTitleRt.anchorMax = new Vector2(0.55f, 1f);
+            deckTitleRt.offsetMin = new Vector2(24f, 0f);
+            deckTitleRt.offsetMax = Vector2.zero;
+            TextMeshProUGUI deckTitleTMP = EnsureComponent<TextMeshProUGUI>(deckTitleObj);
+            deckTitleTMP.alignment = TextAlignmentOptions.Left;
+            deckTitleTMP.fontSize = 18;
+            deckTitleTMP.fontStyle = FontStyles.Bold;
+            deckTitleTMP.characterSpacing = 3f;
+            deckTitleTMP.color = new Color(0.72f, 0.78f, 0.86f, 1f);
+            deckTitleTMP.raycastTarget = false;
+            deckTitleTMP.text = "DECK CONTROLS";
+
+            // Slot Counter (Top Right, right-pivoted for clean spring pulse)
+            GameObject slotCountObj = EnsureChildGameObject(deckHeaderBand.transform, "SlotCountText");
+            RectTransform slotCountRt = slotCountObj.GetComponent<RectTransform>();
+            slotCountRt.anchorMin = new Vector2(0.55f, 0f);
+            slotCountRt.anchorMax = new Vector2(1f, 1f);
+            slotCountRt.pivot = new Vector2(1f, 0.5f);
+            slotCountRt.offsetMin = Vector2.zero;
+            slotCountRt.offsetMax = new Vector2(-24f, 0f);
+            TextMeshProUGUI slotCountTMP = EnsureComponent<TextMeshProUGUI>(slotCountObj);
+            slotCountTMP.alignment = TextAlignmentOptions.Right;
+            slotCountTMP.fontSize = 20;
+            slotCountTMP.fontStyle = FontStyles.Bold;
+            slotCountTMP.characterSpacing = 1.5f;
+            slotCountTMP.color = new Color(0.25f, 0.85f, 0.75f, 1f);
+            slotCountTMP.raycastTarget = false;
+            slotCountTMP.text = "0 / 5 SLOTS";
+
+            // Left: Add Card / Replace Card (when 5/5 full)
             Color unlockBody = new Color(0.25f, 0.85f, 0.75f, 1f);
             Color unlockShadow = new Color(0.06f, 0.24f, 0.21f, 1f);
             JuicyButton unlockJuicyBtn = CreateTactileButton(
                 deckControls.transform,
                 "UnlockSlotButton",
-                new Vector2(0, 0),
-                new Vector2(840, 64),
-                "ADD CARD #2",
-                "<color=#ffd940>100 GOLD</color>",
+                new Vector2(-215f, -18f),
+                new Vector2(410f, 76f),
+                "ADD CARD #1",
+                "<color=#ffd940>50 GOLD</color>",
                 unlockBody,
                 unlockShadow,
-                hasHighlightRing: true,
-                fontSize: 26
+                hasHighlightRing: false,
+                fontSize: 22
             );
 
-            TextMeshProUGUI unlockTMP = unlockJuicyBtn != null && unlockJuicyBtn.transform.parent != null
-                ? unlockJuicyBtn.transform.parent.Find("Body/Label")?.GetComponent<TextMeshProUGUI>()
-                : null;
-            if (unlockTMP == null && unlockJuicyBtn != null)
-            {
-                unlockTMP = unlockJuicyBtn.GetComponentInChildren<TextMeshProUGUI>();
-            }
+            // Right: Upgrade Focused Card
+            JuicyButton upgradeJuicyBtn = CreateTactileButton(
+                deckControls.transform,
+                "UpgradeCardButton",
+                new Vector2(215f, -18f),
+                new Vector2(410f, 76f),
+                "NO CARD FOCUSED",
+                "",
+                unlockBody,
+                unlockShadow,
+                hasHighlightRing: false,
+                fontSize: 22
+            );
+
+            TextMeshProUGUI unlockTMP = FindButtonLabel(unlockJuicyBtn);
+            TextMeshProUGUI upgradeTMP = FindButtonLabel(upgradeJuicyBtn);
+
+            // Rounded outer border sits on top of everything
+            GameObject deckBorderObj = EnsureChildGameObject(deckControls.transform, "CardBorder");
+            RectTransform deckBorderRt = deckBorderObj.GetComponent<RectTransform>();
+            deckBorderRt.anchorMin = Vector2.zero;
+            deckBorderRt.anchorMax = Vector2.one;
+            deckBorderRt.offsetMin = Vector2.zero;
+            deckBorderRt.offsetMax = Vector2.zero;
+            Image deckBorderImg = EnsureComponent<Image>(deckBorderObj);
+            deckBorderImg.color = new Color(0.25f, 0.85f, 0.75f, 0.42f);
+            deckBorderImg.raycastTarget = false;
+            deckBorderObj.transform.SetAsLastSibling();
+
+            // Attach & Wire DeckControlChassis
+            DeckControlChassis deckChassis = EnsureComponent<DeckControlChassis>(deckControls);
+            SerializedObject dcSO = new SerializedObject(deckChassis);
+            dcSO.FindProperty("cardImage").objectReferenceValue = deckBg;
+            dcSO.FindProperty("borderImage").objectReferenceValue = deckBorderImg;
+            dcSO.FindProperty("headerBandImage").objectReferenceValue = deckHeaderBandImg;
+            dcSO.FindProperty("headerDividerImage").objectReferenceValue = deckHeaderDividerImg;
+            dcSO.FindProperty("headerTitleText").objectReferenceValue = deckTitleTMP;
+            dcSO.FindProperty("slotCountText").objectReferenceValue = slotCountTMP;
+            dcSO.ApplyModifiedProperties();
 
             Tab3References refs;
             refs.root = tabObj;
             refs.handContainer = containerRt;
+            refs.emptyHandPrompt = emptyPromptObj;
             refs.unlockSlotLabel = unlockTMP;
             refs.unlockSlotButton = unlockJuicyBtn;
+            refs.upgradeLabel = upgradeTMP;
+            refs.upgradeButton = upgradeJuicyBtn;
             refs.header = tab3Header;
             refs.deckImage = deckBg;
+            refs.deckChassis = deckChassis;
             return refs;
+        }
+
+        private static TextMeshProUGUI FindButtonLabel(JuicyButton btn)
+        {
+            if (btn == null) return null;
+            TextMeshProUGUI tmp = btn.transform.parent != null
+                ? btn.transform.parent.Find("Body/Label")?.GetComponent<TextMeshProUGUI>()
+                : null;
+            return tmp != null ? tmp : btn.GetComponentInChildren<TextMeshProUGUI>();
         }
 
         private struct Tab4References
@@ -1081,10 +1356,10 @@ namespace Snapple.Juice.Editor
             // Hero banner: the whole banner is the diagonal split of the equipped skin
             GameObject heroObj = EnsureChildGameObject(tabRt, "ActiveSkinBanner");
             RectTransform heroRt = heroObj.GetComponent<RectTransform>();
-            heroRt.anchoredPosition = new Vector2(0, 320);
-            heroRt.sizeDelta = new Vector2(900, 220);
+            heroRt.anchoredPosition = new Vector2(0, 340);
+            heroRt.sizeDelta = new Vector2(900, 200);
 
-            DiagonalSplitGraphic heroSwatch = EnsureSwatch(heroRt, "HeroSwatch", Vector2.zero, new Vector2(900, 220));
+            DiagonalSplitGraphic heroSwatch = EnsureSwatch(heroRt, "HeroSwatch", Vector2.zero, new Vector2(900, 200));
 
             GameObject panelObj = EnsureChildGameObject(heroRt, "HeroPanel");
             RectTransform panelRt = panelObj.GetComponent<RectTransform>();
@@ -1101,10 +1376,11 @@ namespace Snapple.Juice.Editor
 
             // Skin cards
             SkinShopItemUI[] items = new SkinShopItemUI[SkinPresets.Count];
-            float[] cardY = { 70f, -120f, -310f };
+            const float startY = 125f;
+            const float stepY = 172f;
             for (int i = 0; i < items.Length; i++)
             {
-                items[i] = CreateSkinCard(tabRt, i, new Vector2(0, cardY[i]));
+                items[i] = CreateSkinCard(tabRt, i, new Vector2(0, startY - i * stepY));
             }
 
             // Controller on the tab root
@@ -1135,7 +1411,7 @@ namespace Snapple.Juice.Editor
             GameObject cardObj = EnsureChildGameObject(parent, "SkinCard_" + (index + 1));
             RectTransform cardRt = cardObj.GetComponent<RectTransform>();
             cardRt.anchoredPosition = pos;
-            cardRt.sizeDelta = new Vector2(900, 170);
+            cardRt.sizeDelta = new Vector2(900, 156);
             Image cardBg = EnsureComponent<Image>(cardObj);
             cardBg.color = preset.surface;
             cardBg.raycastTarget = false;
@@ -1386,6 +1662,7 @@ namespace Snapple.Juice.Editor
                     TextMeshProUGUI existingLabel = existing.GetComponentInChildren<TextMeshProUGUI>();
                     if (existingLabel != null)
                     {
+                        existingLabel.rectTransform.sizeDelta = new Vector2(size.x - 20, size.y - 20);
                         existingLabel.fontSize = fontSize;
                         existingLabel.text = string.IsNullOrEmpty(subtext) ? text : $"{text}\n<size=22><color=#fff0b0>{subtext}</color></size>";
                     }
@@ -1573,6 +1850,7 @@ namespace Snapple.Juice.Editor
             so.FindProperty("rollsSummaryText").objectReferenceValue = tab2.rollsSummaryText;
             so.FindProperty("bankedChargesText").objectReferenceValue = tab2.bankedChargesText;
             so.FindProperty("critBonusText").objectReferenceValue = tab2.critBonusText;
+            so.FindProperty("summaryChassis").objectReferenceValue = tab2.summaryChassis;
             so.ApplyModifiedProperties();
 
             AddPersistentListenerSafe(GetJuicyOnClick(tab2.dispenserButton), ctrl.OnDispenserClicked);
@@ -1582,19 +1860,37 @@ namespace Snapple.Juice.Editor
         {
             SerializedObject so = new SerializedObject(ctrl);
             so.FindProperty("handContainer").objectReferenceValue = tab3.handContainer;
+            so.FindProperty("emptyHandPrompt").objectReferenceValue = tab3.emptyHandPrompt;
             so.ApplyModifiedProperties();
         }
 
         private static void WireSlotManager(CardSlotManager mgr, Tab3References tab3)
         {
             SerializedObject so = new SerializedObject(mgr);
+            SerializedProperty costsProp = so.FindProperty("slotCosts");
+            if (costsProp != null && costsProp.arraySize < 5)
+            {
+                long[] defaultCosts = new long[] { 50, 150, 400, 1000, 2500 };
+                costsProp.arraySize = defaultCosts.Length;
+                for (int i = 0; i < defaultCosts.Length; i++)
+                {
+                    costsProp.GetArrayElementAtIndex(i).longValue = defaultCosts[i];
+                }
+            }
             so.FindProperty("buttonLabel").objectReferenceValue = tab3.unlockSlotLabel;
             so.FindProperty("actionJuicyButton").objectReferenceValue = tab3.unlockSlotButton;
+            so.FindProperty("upgradeButtonLabel").objectReferenceValue = tab3.upgradeLabel;
+            so.FindProperty("upgradeJuicyButton").objectReferenceValue = tab3.upgradeButton;
+            so.FindProperty("deckChassis").objectReferenceValue = tab3.deckChassis;
             so.ApplyModifiedProperties();
 
             if (tab3.unlockSlotButton != null)
             {
                 AddPersistentListenerSafe(GetJuicyOnClick(tab3.unlockSlotButton), mgr.OnUnlockSlotClicked);
+            }
+            if (tab3.upgradeButton != null)
+            {
+                AddPersistentListenerSafe(GetJuicyOnClick(tab3.upgradeButton), mgr.OnUpgradeFocusedClicked);
             }
         }
 

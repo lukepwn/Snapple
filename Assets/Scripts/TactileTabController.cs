@@ -273,12 +273,13 @@ namespace Snapple.Juice
         }
 
         /// <summary>Applies a new tab-bar palette and re-colors every tab button for the current selection.</summary>
-        public void SetThemeColors(Color activeNormal, Color activePressed, Color inactiveNormal, Color inactivePressed, Color inactiveText)
+        public void SetThemeColors(Color activeNormal, Color activePressed, Color inactiveNormal, Color inactivePressed, Color activeText, Color inactiveText)
         {
             ActiveTabColor = activeNormal;
             ActiveTabPressedColor = activePressed;
             InactiveTabColor = inactiveNormal;
             InactiveTabPressedColor = inactivePressed;
+            ActiveTextColor = activeText;
             InactiveTextColor = inactiveText;
             RefreshTabVisuals();
         }

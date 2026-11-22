@@ -40,11 +40,17 @@ namespace Snapple.Juice
         private Vector3 scoreScaleVelocity = Vector3.zero;
         private float chargeBadgeScale = 1f;
         private float chargeBadgeScaleVelocity = 0f;
+        private readonly char[] gpcDisplayBuffer = new char[32];
 
         private Color activeChargeBgColor = new Color(0.9f, 0.65f, 0.1f, 1f);
         private Color activeChargeTextColor = new Color(0.08f, 0.08f, 0.1f, 1f);
         private Color dormantChargeBgColor = new Color(0.12f, 0.16f, 0.22f, 0.9f);
         private Color dormantChargeTextColor = new Color(0.58f, 0.66f, 0.76f, 0.9f);
+
+        private const string PrefGold = "Snapple_CurrentGold";
+        private const string PrefBaseGpc = "Snapple_BaseGpc";
+        private const string PrefCharges = "Snapple_GoldenCharges";
+        private const string PrefCritChance = "Snapple_CritChance";
 
         private void Awake()
         {
@@ -54,6 +60,8 @@ namespace Snapple.Juice
                 return;
             }
             Instance = this;
+
+            LoadEconomyState();
 
             if (scoreContainer == null && scoreText != null)
             {
@@ -71,6 +79,16 @@ namespace Snapple.Juice
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+        }
+
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus) SaveEconomyState();
+        }
+
+        private void OnApplicationQuit()
+        {
+            SaveEconomyState();
         }
 
         private void Update()
@@ -108,9 +126,10 @@ namespace Snapple.Juice
                 activeGoldenCharges--;
             }
 
-            bool isCrit = UnityEngine.Random.value < critChance;
+            bool isCrit = UnityEngine.Random.value < EffectiveCritChance;
 
-            long multiplier = (isGoldenBoost ? 5L : 1L) * (isCrit ? (long)critMultiplier : 1L);
+            long effCritMult = (long)Mathf.Round(EffectiveCritMultiplier);
+            long multiplier = (isGoldenBoost ? 5L : 1L) * (isCrit ? effCritMult : 1L);
 
             long earned = baseGoldPerClick * multiplier;
             currentGold += earned;
@@ -119,11 +138,6 @@ namespace Snapple.Juice
             OnStateChanged?.Invoke();
 
             // Multi-sensory feedback adhering to Anti-Slop Mobile Standards
-            if (isCrit || isGoldenBoost)
-            {
-                JuicyAudioManager.Instance?.PlayGoldenHarvest();
-            }
-
             if (isCrit)
             {
                 if (isGoldenBoost) MobileHaptics.TriggerHeavyImpact();
@@ -153,10 +167,40 @@ namespace Snapple.Juice
             OnStateChanged?.Invoke();
         }
 
+        public void AddGoldPassive(double amount)
+        {
+            if (amount <= 0) return;
+            currentGold += amount;
+            UpdateDisplay();
+            OnStateChanged?.Invoke();
+        }
+
+        public void PerformAutoTap()
+        {
+            bool isCrit = UnityEngine.Random.value < EffectiveCritChance;
+            long effCritMult = (long)Mathf.Round(EffectiveCritMultiplier);
+
+            long earned = Math.Max(1L, baseGoldPerClick * (isCrit ? effCritMult : 1L));
+            currentGold += earned;
+            UpdateDisplay();
+            OnStateChanged?.Invoke();
+
+            if (DestructibleTargetController.Instance != null)
+            {
+                Vector3 targetPos = DestructibleTargetController.Instance.TargetPosition;
+                DestructibleTargetController.Instance.ApplyDamage(earned, isCrit, false, targetPos);
+                if (DestructibleTargetController.Instance.gameObject.activeInHierarchy)
+                {
+                    FloatingScorePool.Instance?.Spawn(targetPos, earned, isCrit);
+                }
+            }
+        }
+
         public bool TrySpendGold(double amount)
         {
             if (amount <= 0 || currentGold < amount) return false;
             currentGold -= amount;
+            SaveEconomyState();
             UpdateDisplay();
             OnStateChanged?.Invoke();
             return true;
@@ -173,10 +217,12 @@ namespace Snapple.Juice
         }
 
         /// <summary>Updates the active and dormant colors used by the persistent charges pill.</summary>
-        public void ApplyChargeColors(Color activeBg, Color dormantBg)
+        public void ApplyChargeColors(Color activeBg, Color dormantBg, Color activeText, Color dormantText)
         {
             activeChargeBgColor = activeBg;
             dormantChargeBgColor = dormantBg;
+            activeChargeTextColor = activeText;
+            dormantChargeTextColor = dormantText;
             UpdateDisplay();
         }
 
@@ -205,12 +251,17 @@ namespace Snapple.Juice
         {
             if (scoreText != null)
             {
-                scoreText.SetText("{0:N0}", (long)currentGold);
+                var formattedGold = IdleNumberFormatter.FormatShared(currentGold);
+                scoreText.SetCharArray(formattedGold.buffer, 0, formattedGold.length);
             }
 
             if (baseGPCText != null)
             {
-                baseGPCText.SetText("+{0}", baseGoldPerClick);
+                gpcDisplayBuffer[0] = '+';
+                var formattedGpc = IdleNumberFormatter.FormatShared(baseGoldPerClick);
+                int copyLen = Math.Min(formattedGpc.length, gpcDisplayBuffer.Length - 1);
+                Array.Copy(formattedGpc.buffer, 0, gpcDisplayBuffer, 1, copyLen);
+                baseGPCText.SetCharArray(gpcDisplayBuffer, 0, copyLen + 1);
             }
 
             bool hasCharges = activeGoldenCharges > 0;
@@ -232,9 +283,38 @@ namespace Snapple.Juice
             }
         }
 
+        private void SaveEconomyState()
+        {
+            PlayerPrefs.SetString(PrefGold, currentGold.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            PlayerPrefs.SetString(PrefBaseGpc, baseGoldPerClick.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            PlayerPrefs.SetInt(PrefCharges, activeGoldenCharges);
+            PlayerPrefs.SetFloat(PrefCritChance, critChance);
+            PlayerPrefs.Save();
+        }
+
+        private void LoadEconomyState()
+        {
+            string rawGold = PlayerPrefs.GetString(PrefGold, string.Empty);
+            if (!string.IsNullOrEmpty(rawGold) && double.TryParse(rawGold, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double loadedGold))
+            {
+                currentGold = loadedGold;
+            }
+
+            string rawGpc = PlayerPrefs.GetString(PrefBaseGpc, string.Empty);
+            if (!string.IsNullOrEmpty(rawGpc) && long.TryParse(rawGpc, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long loadedGpc))
+            {
+                baseGoldPerClick = Math.Max(1L, loadedGpc);
+            }
+
+            activeGoldenCharges = Mathf.Max(0, PlayerPrefs.GetInt(PrefCharges, activeGoldenCharges));
+            critChance = Mathf.Clamp(PlayerPrefs.GetFloat(PrefCritChance, critChance), 0.05f, 0.75f);
+        }
+
         public double CurrentGold => currentGold;
         public long BaseGoldPerClick => baseGoldPerClick;
         public int ActiveGoldenCharges => activeGoldenCharges;
-        public float CritChance => critChance;
+        public float CritChance => EffectiveCritChance;
+        public float EffectiveCritChance => Mathf.Clamp(critChance + (CardEffectEngine.Instance != null ? CardEffectEngine.Instance.BonusCritChance : 0f), 0.05f, 0.90f);
+        public float EffectiveCritMultiplier => critMultiplier + (CardEffectEngine.Instance != null ? CardEffectEngine.Instance.BonusCritMultiplier : 0f);
     }
 }

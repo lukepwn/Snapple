@@ -13,31 +13,54 @@ namespace Snapple.Juice
         public static CardSlotManager Instance { get; private set; }
 
         [Header("Slot Costs")]
-        [SerializeField] private long[] slotCosts = new long[] { 100, 250, 600, 1500 };
+        [SerializeField] private long[] slotCosts = new long[] { 150, 1500, 15000, 150000, 1500000 };
 
-        [Header("UI References")]
+        [Header("Unlock Slot UI")]
         [SerializeField] private TextMeshProUGUI buttonLabel;
         [SerializeField] private Button actionButton;
         [SerializeField] private JuicyButton actionJuicyButton;
 
-        private Color slotUnlockActiveColor = new Color(0.25f, 0.85f, 0.75f, 1f);
-        private Color slotUnlockDisabledColor = new Color(0.10f, 0.22f, 0.20f, 0.6f);
+        [Header("Upgrade UI")]
+        [SerializeField] private TextMeshProUGUI upgradeButtonLabel;
+        [SerializeField] private JuicyButton upgradeJuicyButton;
+
+        [Header("Dock Chassis")]
+        [SerializeField] private DeckControlChassis deckChassis;
+
         private string costHexColor = "ffd940";
-        private string slotCostFormat = "ADD CARD #{0}  <size=22><color=#ffd940>{1:N0} GOLD</color></size>";
+        private string slotCostFormat = "ADD CARD #{0}\n<size=18><color=#ffd940>{1:0} GOLD</color></size>";
+        private string replaceCostFormat = "REPLACE CARD\n<size=18><color=#ffd940>{0:0} GOLD</color></size>";
+        private string upgradeCostFormat = "UPGRADE LV.{0}\n<size=18><color=#ffd940>{1:0} GOLD</color></size>";
+
+        private Color activeNormalColor = new Color(0.25f, 0.85f, 0.75f, 1f);
+        private Color activePressedColor = new Color(0.40f, 0.92f, 0.83f, 1f);
+        private Color activeShadowColor = new Color(0.06f, 0.24f, 0.21f, 1f);
+        private Color mutedNormalColor = new Color(0.10f, 0.13f, 0.18f, 0.85f);
+        private Color mutedPressedColor = new Color(0.14f, 0.18f, 0.24f, 0.90f);
+        private Color mutedShadowColor = new Color(0.05f, 0.07f, 0.10f, 0.85f);
+        private Color mutedTextColor = new Color(0.48f, 0.56f, 0.66f, 1f);
 
         public void SetThemeColors(Color normal, Color pressed, Color shadow, Color secondary)
         {
-            slotUnlockActiveColor = normal;
-            slotUnlockDisabledColor = new Color(normal.r * 0.35f, normal.g * 0.35f, normal.b * 0.35f, 0.6f);
-            costHexColor = ColorUtility.ToHtmlStringRGB(secondary);
-            slotCostFormat = $"ADD CARD #{{0}}  <size=22><color=#{costHexColor}>{{1:N0}} GOLD</color></size>";
+            activeNormalColor = normal;
+            activePressedColor = pressed;
+            activeShadowColor = shadow;
 
-            if (actionJuicyButton != null)
-            {
-                actionJuicyButton.SetPressedColor(pressed);
-                actionJuicyButton.SetShadowColor(shadow);
-            }
+            costHexColor = ColorUtility.ToHtmlStringRGB(secondary);
+            slotCostFormat = $"ADD CARD #{{0}}\n<size=18><color=#{costHexColor}>{{1:0}} GOLD</color></size>";
+            replaceCostFormat = $"REPLACE CARD\n<size=18><color=#{costHexColor}>{{0:0}} GOLD</color></size>";
+            upgradeCostFormat = $"UPGRADE LV.{{0}}\n<size=18><color=#{costHexColor}>{{1:0}} GOLD</color></size>";
+
+            ApplyButtonTheme(actionJuicyButton, normal, pressed, shadow);
             UpdateUI();
+        }
+
+        private static void ApplyButtonTheme(JuicyButton btn, Color normal, Color pressed, Color shadow)
+        {
+            if (btn == null) return;
+            btn.SetNormalColor(normal);
+            btn.SetPressedColor(pressed);
+            btn.SetShadowColor(shadow);
         }
 
         public void SetThemeColors(Color normal, Color pressed, Color shadow)
@@ -62,6 +85,14 @@ namespace Snapple.Juice
         private void HandleSkinApplied(SkinPreset preset, bool userInitiated)
         {
             if (preset == null) return;
+            mutedNormalColor = preset.inactiveTab;
+            mutedPressedColor = preset.inactiveTabPressed;
+            mutedShadowColor = new Color(
+                preset.inactiveTab.r * 0.65f,
+                preset.inactiveTab.g * 0.65f,
+                preset.inactiveTab.b * 0.65f,
+                preset.inactiveTab.a);
+            mutedTextColor = preset.inactiveText;
             SetThemeColors(preset.unlockBody, preset.unlockPressed, preset.unlockShadow, preset.secondary);
         }
 
@@ -94,23 +125,47 @@ namespace Snapple.Juice
         }
 
         /// <summary>
-        /// Called when the player clicks the Unlock Card Slot button.
+        /// Called when the player clicks the Add Card / Replace Card button.
+        /// Unlocks a new slot up to 5/5; once full, drafts a replacement for the focused slot.
         /// </summary>
         public void OnUnlockSlotClicked()
         {
             if (CardHandController.Instance == null || ClickerGameManager.Instance == null) return;
 
             int currentSlots = CardHandController.Instance.UnlockedSlotCount;
-            if (currentSlots >= CardHandController.Instance.MaxSlots) return;
+            if (currentSlots >= CardHandController.Instance.MaxSlots)
+            {
+                if (!CardHandController.Instance.HasFocusedCard) return;
+                long replaceCost = CardHandController.Instance.GetFocusedRerollCost();
+                if (replaceCost <= 0 || !ClickerGameManager.Instance.TrySpendGold(replaceCost)) return;
 
-            int costIndex = currentSlots - 1; // Slot 2 is at index 0 (cost 100)
-            if (costIndex < 0 || costIndex >= slotCosts.Length) return;
+                CardHandController.Instance.RerollFocusedSlot();
+                UpdateUI();
+                return;
+            }
 
-            long cost = slotCosts[costIndex];
+            int costIndex = Mathf.Clamp(currentSlots, 0, slotCosts.Length - 1);
+            long cost = slotCosts.Length > 0 ? slotCosts[costIndex] : 2500;
             if (!ClickerGameManager.Instance.TrySpendGold(cost)) return;
 
-            CardHandController.Instance.UnlockNewSlot();
+            CardHandController.Instance.UnlockNewSlot(() =>
+            {
+                if (deckChassis != null) deckChassis.PulseSlotCount();
+            });
             JuicyAudioManager.Instance?.PlaySlotUnlock();
+            UpdateUI();
+        }
+
+        public void OnUpgradeFocusedClicked()
+        {
+            if (CardHandController.Instance == null || ClickerGameManager.Instance == null) return;
+            if (!CardHandController.Instance.HasFocusedCard) return;
+            if (CardHandController.Instance.IsFocusedCardMaxed()) return;
+
+            long cost = CardHandController.Instance.GetFocusedUpgradeCost();
+            if (cost <= 0 || !ClickerGameManager.Instance.TrySpendGold(cost)) return;
+
+            CardHandController.Instance.UpgradeFocusedCard();
             UpdateUI();
         }
 
@@ -123,40 +178,64 @@ namespace Snapple.Juice
 
             if (currentSlots >= maxSlots)
             {
+                long replaceCost = CardHandController.Instance.GetFocusedRerollCost();
                 if (buttonLabel != null)
                 {
-                    buttonLabel.SetText("HAND FULL (5/5 CARDS)");
+                    buttonLabel.SetText(replaceCostFormat, replaceCost);
                 }
-                if (actionButton != null)
+            }
+            else
+            {
+                int costIndex = Mathf.Clamp(currentSlots, 0, slotCosts.Length - 1);
+                long cost = slotCosts.Length > 0 ? slotCosts[costIndex] : 2500;
+                int nextSlotNum = currentSlots + 1;
+
+                if (buttonLabel != null)
                 {
-                    actionButton.interactable = false;
+                    buttonLabel.SetText(slotCostFormat, nextSlotNum, cost);
                 }
-                if (actionJuicyButton != null)
-                {
-                    actionJuicyButton.SetNormalColor(slotUnlockDisabledColor);
-                }
-                return;
             }
 
-            int costIndex = currentSlots - 1;
-            long cost = (costIndex >= 0 && costIndex < slotCosts.Length) ? slotCosts[costIndex] : 9999;
-            int nextSlotNum = currentSlots + 1;
-
-            if (buttonLabel != null)
+            if (deckChassis != null)
             {
-                buttonLabel.SetText(slotCostFormat, nextSlotNum, cost);
+                deckChassis.SetSlotCount(currentSlots, maxSlots);
             }
 
-            bool canAfford = ClickerGameManager.Instance != null && ClickerGameManager.Instance.CurrentGold >= cost;
+            UpdateFocusedActionButtons();
+        }
 
-            if (actionButton != null)
+        private void UpdateFocusedActionButtons()
+        {
+            if (upgradeButtonLabel == null) return;
+
+            bool hasCard = CardHandController.Instance != null && CardHandController.Instance.HasFocusedCard;
+            bool isMaxed = hasCard && CardHandController.Instance.IsFocusedCardMaxed();
+            bool isActionable = hasCard && !isMaxed;
+
+            if (!hasCard)
             {
-                actionButton.interactable = canAfford;
+                upgradeButtonLabel.SetText("NO CARD FOCUSED");
+            }
+            else if (isMaxed)
+            {
+                upgradeButtonLabel.SetText("MAXED");
+            }
+            else
+            {
+                long upgradeCost = CardHandController.Instance.GetFocusedUpgradeCost();
+                int nextLv = CardHandController.Instance.FocusedLevel + 1;
+                upgradeButtonLabel.SetText(upgradeCostFormat, nextLv, upgradeCost);
             }
 
-            if (actionJuicyButton != null)
+            if (isActionable)
             {
-                actionJuicyButton.SetNormalColor(canAfford ? slotUnlockActiveColor : slotUnlockDisabledColor);
+                ApplyButtonTheme(upgradeJuicyButton, activeNormalColor, activePressedColor, activeShadowColor);
+                upgradeButtonLabel.color = Color.white;
+            }
+            else
+            {
+                ApplyButtonTheme(upgradeJuicyButton, mutedNormalColor, mutedPressedColor, mutedShadowColor);
+                upgradeButtonLabel.color = mutedTextColor;
             }
         }
     }

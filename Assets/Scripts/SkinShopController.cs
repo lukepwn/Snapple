@@ -32,6 +32,64 @@ namespace Snapple.Juice
 
         private const float SettleEpsilon = 0.0005f;
 
+        private void Awake()
+        {
+            EnsureCardSlotsForCatalog();
+        }
+
+        private void EnsureCardSlotsForCatalog()
+        {
+            int targetCount = SkinPresets.Count;
+            if (items == null || items.Length == 0 || items.Length >= targetCount) return;
+
+            SkinShopItemUI template = items[items.Length - 1];
+            if (template == null) return;
+
+            SkinShopItemUI[] expanded = new SkinShopItemUI[targetCount];
+            for (int i = 0; i < items.Length; i++)
+            {
+                expanded[i] = items[i];
+            }
+
+            Transform cardParent = template.transform.parent;
+            for (int i = items.Length; i < targetCount; i++)
+            {
+                SkinShopItemUI clone = Instantiate(template, cardParent);
+                clone.gameObject.name = "SkinCard_" + (i + 1);
+                clone.SetPresetIndex(i);
+                expanded[i] = clone;
+            }
+
+            items = expanded;
+
+            // Reflow cards vertically so 4+ skins fit cleanly between the hero banner and bottom nav bar.
+            const float cardHeight = 156f;
+            const float stepY = 172f;
+            const float startY = 125f;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i] == null) continue;
+                RectTransform rt = items[i].GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    rt.sizeDelta = new Vector2(rt.sizeDelta.x, cardHeight);
+                    rt.anchoredPosition = new Vector2(0f, startY - i * stepY);
+                }
+            }
+
+            if (heroRect != null)
+            {
+                heroRect.anchoredPosition = new Vector2(0f, 340f);
+                heroRect.sizeDelta = new Vector2(heroRect.sizeDelta.x, 200f);
+            }
+
+            if (heroSwatch != null)
+            {
+                RectTransform swatchRt = heroSwatch.rectTransform;
+                swatchRt.sizeDelta = new Vector2(swatchRt.sizeDelta.x, 200f);
+            }
+        }
+
         private void OnEnable()
         {
             SkinManager.SkinApplied += HandleSkinApplied;

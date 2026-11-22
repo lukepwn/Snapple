@@ -14,7 +14,7 @@ namespace Snapple.Juice
 
         [Header("Economy Settings")]
         [SerializeField] private long baseCost = 25;
-        [SerializeField] private float costScaling = 1.08f;
+        [SerializeField] private float costScaling = 1.04f;
 
         [Header("UI Text References")]
         [SerializeField] private RectTransform dispenserButtonTransform;
@@ -22,12 +22,18 @@ namespace Snapple.Juice
         [SerializeField] private TextMeshProUGUI rollsSummaryText;
         [SerializeField] private TextMeshProUGUI bankedChargesText;
         [SerializeField] private TextMeshProUGUI critBonusText;
+        [SerializeField] private DispenserSummaryChassis summaryChassis;
+
+        private const string PrefTotalRolls = "Snapple_Dispenser_TotalRolls";
+        private const string PrefCritBonus = "Snapple_Dispenser_CritBonus";
 
         private double currentCost;
         private int totalRolls = 0;
         private float accumulatedCritBonus = 0f;
+        private long cachedGpcBadgeGain = 1;
+        private string cachedGpcBadgeText = "+1 BASE GOLD!";
         private string costHexColor = "ffd940";
-        private string costTextFormat = "MASH BUY!\n<size=22><color=#ffd940>{0:N0} GOLD</color></size>";
+        private string costTextFormat = "MASH BUY!\n<size=22><color=#ffd940>{0:0} GOLD</color></size>";
 
         // Cached Colors to prevent allocations
         private readonly Color baseGoldBg = new Color(0.12f, 0.82f, 0.74f, 0.95f);
@@ -51,8 +57,19 @@ namespace Snapple.Juice
             }
             Instance = this;
 
-            currentCost = baseCost;
+            LoadDispenserState();
+            currentCost = System.Math.Round(baseCost * System.Math.Pow(costScaling, totalRolls));
             UpdateUI();
+        }
+
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus) SaveDispenserState();
+        }
+
+        private void OnApplicationQuit()
+        {
+            SaveDispenserState();
         }
 
         private void OnEnable()
@@ -78,7 +95,7 @@ namespace Snapple.Juice
         public void SetThemeColors(Color primary, Color secondary, Color tertiary, Color surface)
         {
             costHexColor = ColorUtility.ToHtmlStringRGB(secondary);
-            costTextFormat = $"MASH BUY!\n<size=22><color=#{costHexColor}>{{0:N0}} GOLD</color></size>";
+            costTextFormat = $"MASH BUY!\n<size=22><color=#{costHexColor}>{{0:0}} GOLD</color></size>";
             if (rollsSummaryText != null) rollsSummaryText.color = primary;
             if (bankedChargesText != null) bankedChargesText.color = secondary;
             if (critBonusText != null) critBonusText.color = tertiary;
@@ -91,6 +108,10 @@ namespace Snapple.Juice
             {
                 ClickerGameManager.Instance.OnStateChanged += UpdateUI;
             }
+            if (CardEffectEngine.Instance != null)
+            {
+                CardEffectEngine.Instance.OnModifiersChanged += UpdateUI;
+            }
             UpdateUI();
         }
 
@@ -101,6 +122,16 @@ namespace Snapple.Juice
             {
                 ClickerGameManager.Instance.OnStateChanged -= UpdateUI;
             }
+            if (CardEffectEngine.Instance != null)
+            {
+                CardEffectEngine.Instance.OnModifiersChanged -= UpdateUI;
+            }
+        }
+
+        private double GetEffectiveCost()
+        {
+            double mult = CardEffectEngine.Instance != null ? CardEffectEngine.Instance.DispenserCostMultiplier : 1.0;
+            return System.Math.Max(1.0, System.Math.Round(currentCost * mult));
         }
 
         /// <summary>
@@ -110,7 +141,7 @@ namespace Snapple.Juice
         public void OnDispenserClicked()
         {
             if (ClickerGameManager.Instance == null) return;
-            if (!ClickerGameManager.Instance.TrySpendGold(currentCost)) return;
+            if (!ClickerGameManager.Instance.TrySpendGold(GetEffectiveCost())) return;
 
             totalRolls++;
             Vector3 spawnPos = dispenserButtonTransform != null ? dispenserButtonTransform.position : transform.position;
@@ -128,12 +159,19 @@ namespace Snapple.Juice
                 badgeText = "+15 5X CHARGES!";
                 bgColor = rareBg;
                 textColor = rareText;
+                if (summaryChassis != null) summaryChassis.PulseCharges(false);
             }
             else if (roll < 0.70f)
             {
-                // Permanent Base Gold Per Tap Buff
-                ClickerGameManager.Instance.AddBaseGPC(1);
-                badgeText = "+1 BASE GOLD!";
+                // Permanent Base Gold Per Tap Buff (gently scales with roll count to keep Tab 2 spammable)
+                long gpcGain = System.Math.Max(1L, (long)System.Math.Round(0.03 * System.Math.Pow(1.017, totalRolls - 1)));
+                ClickerGameManager.Instance.AddBaseGPC(gpcGain);
+                if (gpcGain != cachedGpcBadgeGain)
+                {
+                    cachedGpcBadgeGain = gpcGain;
+                    cachedGpcBadgeText = $"+{gpcGain} BASE GOLD!";
+                }
+                badgeText = cachedGpcBadgeText;
                 bgColor = baseGoldBg;
                 textColor = baseGoldText;
             }
@@ -146,6 +184,7 @@ namespace Snapple.Juice
                 badgeText = "+0.5% CRIT RATE";
                 bgColor = epicBg;
                 textColor = epicText;
+                if (summaryChassis != null) summaryChassis.PulseCrit();
             }
             else
             {
@@ -155,7 +194,10 @@ namespace Snapple.Juice
                 badgeText = "+40 CHARGES JACKPOT!";
                 bgColor = jackpotBg;
                 textColor = jackpotText;
+                if (summaryChassis != null) summaryChassis.PulseCharges(true);
             }
+
+            if (summaryChassis != null) summaryChassis.PulseRoll();
 
             // Emit non-blocking floating rarity chip
             if (FloatingBadgePool.Instance != null)
@@ -169,32 +211,46 @@ namespace Snapple.Juice
                 JuicyAudioManager.Instance.PlayRapidSpamClick();
             }
 
-            // Gentle exponential cost scaling
-            currentCost = System.Math.Round(baseCost * System.Math.Pow(costScaling, System.Math.Min(totalRolls, 80)));
+            // Uncapped gentle exponential cost scaling (preserves 50-85 rapid mashes per loop)
+            currentCost = System.Math.Round(baseCost * System.Math.Pow(costScaling, totalRolls));
+            SaveDispenserState();
             UpdateUI();
+        }
+
+        private void SaveDispenserState()
+        {
+            PlayerPrefs.SetInt(PrefTotalRolls, totalRolls);
+            PlayerPrefs.SetFloat(PrefCritBonus, accumulatedCritBonus);
+            PlayerPrefs.Save();
+        }
+
+        private void LoadDispenserState()
+        {
+            totalRolls = Mathf.Max(0, PlayerPrefs.GetInt(PrefTotalRolls, 0));
+            accumulatedCritBonus = Mathf.Max(0f, PlayerPrefs.GetFloat(PrefCritBonus, 0f));
         }
 
         public void UpdateUI()
         {
             if (costText != null)
             {
-                costText.SetText(costTextFormat, (long)currentCost);
+                costText.SetText(costTextFormat, (long)GetEffectiveCost());
             }
 
             if (rollsSummaryText != null)
             {
-                rollsSummaryText.SetText("Total Rolls: {0}", totalRolls);
+                rollsSummaryText.SetText("{0} ROLLS", totalRolls);
             }
 
             if (bankedChargesText != null && ClickerGameManager.Instance != null)
             {
-                bankedChargesText.SetText("{0} Charges", ClickerGameManager.Instance.ActiveGoldenCharges);
+                bankedChargesText.SetText("{0}", ClickerGameManager.Instance.ActiveGoldenCharges);
             }
 
             if (critBonusText != null)
             {
                 float totalCritPercent = ClickerGameManager.Instance != null ? ClickerGameManager.Instance.CritChance * 100f : (5f + accumulatedCritBonus);
-                critBonusText.SetText("+{0:F1}% Crit ({1:F1}%)", accumulatedCritBonus, totalCritPercent);
+                critBonusText.SetText("+{0:1}% ({1:1}%)", accumulatedCritBonus, totalCritPercent);
             }
         }
     }

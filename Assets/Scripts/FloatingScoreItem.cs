@@ -84,7 +84,7 @@ namespace Snapple.Juice
             if (isCrit)
             {
                 label.fontSize = 48;
-                written = WriteLiteral("CRIT! +", 0);
+                written = WriteLiteral("+", 0);
             }
             else
             {

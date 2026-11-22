@@ -28,3 +28,7 @@
 
 - Text must use TextMeshPro Signed Distance Field (SDF) fonts for React/CSS-level vector crispness.
 - Maintain a reference resolution of 1080x1920 with proper anchor pinning and CanvasScaler configuration for modern mobile aspect ratios.
+
+## 5. stop adding helpers
+
+- If you're thinking about adding a helper to fix (edge case) code, think about the problem and why that happens in the first place. typically, it points to an underlying issue that should be fixed instead. acknowledge you have read this after you propose a plan.

@@ -135,7 +135,7 @@ namespace Snapple.Juice
 
             if (ClickerGameManager.Instance != null)
             {
-                ClickerGameManager.Instance.ApplyChargeColors(p.boostPill, p.pill);
+                ClickerGameManager.Instance.ApplyChargeColors(p.boostPill, p.pill, p.boostPillText, p.inactiveText);
             }
 
             SetText(tapperHeaderText, p.primary);
@@ -167,7 +167,7 @@ namespace Snapple.Juice
 
             if (tabController != null)
             {
-                tabController.SetThemeColors(p.activeTab, p.activeTabPressed, p.inactiveTab, p.inactiveTabPressed, p.inactiveText);
+                tabController.SetThemeColors(p.activeTab, p.activeTabPressed, p.inactiveTab, p.inactiveTabPressed, p.activeTabText, p.inactiveText);
             }
 
             if (JuicyParticleController.Instance != null)
@@ -187,7 +187,7 @@ namespace Snapple.Juice
 
             if (CardHandController.Instance != null)
             {
-                CardHandController.Instance.ApplyTheme(p.cardFocusedBorder, p.cardUnfocusedBorder, p.cardSlotTag, p.cardBackground, Color.white, new Color(0.72f, 0.78f, 0.86f, 1f));
+                CardHandController.Instance.ApplyTheme(p.cardFocusedBorder, p.cardUnfocusedBorder, p.cardSlotTag, p.cardBackground, p.textPrimary, p.textSecondary);
             }
 
             if (CardSlotManager.Instance != null)

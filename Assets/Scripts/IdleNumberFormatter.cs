@@ -43,10 +43,15 @@ namespace Snapple.Juice
                 return 3;
             }
 
-            if (value < 1000.0)
+            if (value < 999999.5)
             {
                 long integerVal = (long)Math.Round(value);
-                return WriteLong(integerVal, targetBuffer, 0);
+                return WriteLongGrouped(integerVal, targetBuffer, 0);
+            }
+
+            if (value < 1000000.0)
+            {
+                value = 1000000.0;
             }
 
             double log10 = Math.Log10(value);
@@ -90,6 +95,42 @@ namespace Snapple.Juice
             targetBuffer[scWritten++] = 'e';
             scWritten = WriteLong(exp, targetBuffer, scWritten);
             return scWritten;
+        }
+
+        private static int WriteLongGrouped(long val, char[] buffer, int offset)
+        {
+            if (val < 1000)
+            {
+                return WriteLong(val, buffer, offset);
+            }
+
+            int digitCount = 0;
+            long temp = val;
+            while (temp > 0)
+            {
+                temp /= 10;
+                digitCount++;
+            }
+
+            int commaCount = (digitCount - 1) / 3;
+            int totalLen = digitCount + commaCount;
+            int writeIdx = offset + totalLen - 1;
+
+            temp = val;
+            int groupDigits = 0;
+            while (temp > 0)
+            {
+                if (groupDigits == 3)
+                {
+                    buffer[writeIdx--] = ',';
+                    groupDigits = 0;
+                }
+                buffer[writeIdx--] = (char)('0' + (temp % 10));
+                temp /= 10;
+                groupDigits++;
+            }
+
+            return offset + totalLen;
         }
 
         private static int WriteLong(long val, char[] buffer, int offset)
