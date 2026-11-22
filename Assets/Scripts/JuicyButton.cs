@@ -43,6 +43,9 @@ namespace Snapple.Juice
         [SerializeField] private float springStiffness = 380f;
         [SerializeField] private float springDamping = 18f;
 
+        [Header("Touch Input")]
+        [SerializeField] private float releaseTouchSlop = 32f;
+
         [Header("Callbacks")]
         [SerializeField] private UnityEvent onClick = new UnityEvent();
 
@@ -56,6 +59,7 @@ namespace Snapple.Juice
         private float targetShadowY = -14f;
         private float currentShadowY = -14f;
         private float shadowVelocity = 0f;
+        private int activePressCount = 0;
 
         private void Awake()
         {
@@ -75,7 +79,13 @@ namespace Snapple.Juice
 
         private void OnEnable()
         {
+            activePressCount = 0;
             ResetSpringState();
+        }
+
+        private void OnDisable()
+        {
+            activePressCount = 0;
         }
 
         private void ResetSpringState()
@@ -138,6 +148,8 @@ namespace Snapple.Juice
 
         public void OnPointerDown(PointerEventData eventData)
         {
+            activePressCount++;
+
             if (animateSpring)
             {
                 targetScale = pressedScale;
@@ -149,10 +161,7 @@ namespace Snapple.Juice
                 buttonGraphic.color = pressedColor;
             }
 
-            // Trigger instant acoustic and haptic sensory feedback (<16ms)
-            MobileHaptics.TriggerLightImpact();
-
-            if (playClickAudio && JuicyAudioManager.Instance != null)
+            if (!isEditMode && playClickAudio && JuicyAudioManager.Instance != null)
             {
                 if (clickAudioStyle == ClickAudioStyle.CardSnap)
                 {
@@ -163,27 +172,48 @@ namespace Snapple.Juice
                     JuicyAudioManager.Instance.PlayJuicyClick();
                 }
             }
+
+            // Primary clicker button applies taps immediately on touch-down for zero-latency mobile feel
+            // (ClickerGameManager handles Light/Medium/Heavy haptics, avoiding duplicate same-frame haptics)
+            if (isMainClickerButton && !isEditMode)
+            {
+                DispatchClick();
+            }
+            else
+            {
+                MobileHaptics.TriggerLightImpact();
+            }
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (animateSpring)
-            {
-                targetScale = Vector3.one;
-                targetShadowY = shadowRestOffset;
+            activePressCount = Mathf.Max(0, activePressCount - 1);
 
-                // Apply elastic overshoot impulse to velocity for snappy spring release
-                scaleVelocity += new Vector3(-1.8f, 2.8f, 0f);
+            if (activePressCount == 0)
+            {
+                if (animateSpring)
+                {
+                    targetScale = Vector3.one;
+                    targetShadowY = shadowRestOffset;
+
+                    // Apply elastic overshoot impulse to velocity for snappy spring release
+                    scaleVelocity += new Vector3(-1.8f, 2.8f, 0f);
+                }
+
+                if (buttonGraphic != null)
+                {
+                    buttonGraphic.color = normalColor;
+                }
             }
 
-            if (buttonGraphic != null)
-            {
-                buttonGraphic.color = normalColor;
-            }
-
-            if (isEditMode || eventData == null || eventData.dragging) return;
+            if (isMainClickerButton || isEditMode || eventData == null || eventData.dragging) return;
             if (!IsWithinRestBounds(eventData)) return;
 
+            DispatchClick();
+        }
+
+        private void DispatchClick()
+        {
             Vector3 clickPos = transform.position;
 
             if (triggerParticles && JuicyParticleController.Instance != null)
@@ -204,16 +234,12 @@ namespace Snapple.Juice
             if (buttonBody == null) return false;
 
             // Tactile buttons have a stationary wrapper root (same size as Body) that never scales or recoils
-            if (buttonShadow != null && buttonBody.parent is RectTransform stationaryRoot)
-            {
-                return RectTransformUtility.RectangleContainsScreenPoint(
-                    stationaryRoot,
-                    eventData.position,
-                    eventData.pressEventCamera);
-            }
+            RectTransform targetRect = (buttonShadow != null && buttonBody.parent is RectTransform stationaryRoot)
+                ? stationaryRoot
+                : buttonBody;
 
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                buttonBody,
+                targetRect,
                 eventData.position,
                 eventData.pressEventCamera,
                 out Vector2 localPoint))
@@ -221,10 +247,19 @@ namespace Snapple.Juice
                 return false;
             }
 
-            Vector3 scale = buttonBody.localScale;
-            localPoint.x *= scale.x;
-            localPoint.y *= scale.y;
-            return buttonBody.rect.Contains(localPoint);
+            if (targetRect == buttonBody)
+            {
+                Vector3 scale = buttonBody.localScale;
+                localPoint.x *= scale.x;
+                localPoint.y *= scale.y;
+            }
+
+            Rect expandedRect = targetRect.rect;
+            expandedRect.xMin -= releaseTouchSlop;
+            expandedRect.xMax += releaseTouchSlop;
+            expandedRect.yMin -= releaseTouchSlop;
+            expandedRect.yMax += releaseTouchSlop;
+            return expandedRect.Contains(localPoint);
         }
 
         public bool IsEditMode => isEditMode;

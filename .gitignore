@@ -84,6 +84,11 @@ mono_crash.*
 *.unitypackage
 *.unitypackage.meta
 *.app
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+*_BurstDebugInformation_DoNotShip/
+/Build/outputs/
+*.keystore
+*.jks
 
 # Crashlytics generated file
 crashlytics-build.properties

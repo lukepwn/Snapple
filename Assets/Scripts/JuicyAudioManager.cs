@@ -91,7 +91,8 @@ namespace Snapple.Juice
         public void PlayJuicyClick()
         {
             float now = Time.unscaledTime;
-            if (now - lastClickTime < comboCooldown)
+            float elapsed = now - lastClickTime;
+            if (elapsed < comboCooldown)
             {
                 currentComboPitch = Mathf.Min(currentComboPitch + comboPitchStep, maxComboPitch);
             }
@@ -107,7 +108,8 @@ namespace Snapple.Juice
             {
                 AudioSource highSource = GetAvailableSource();
                 highSource.pitch = randomizedPitch;
-                highSource.volume = 0.9f;
+                // Attenuate near-simultaneous multi-finger taps (<20ms apart) to prevent phone speaker clipping
+                highSource.volume = elapsed < 0.02f ? 0.55f : 0.9f;
                 highSource.PlayOneShot(highSnapClip);
             }
         }
