@@ -29,9 +29,15 @@ namespace Snapple.Juice
             boundsContainer = bounds;
         }
 
+        private void Awake()
+        {
+            enabled = isEditMode;
+        }
+
         public void SetEditMode(bool editing)
         {
             isEditMode = editing;
+            enabled = editing;
             if (!isEditMode)
             {
                 isDragging = false;

@@ -79,6 +79,11 @@ namespace Snapple.Juice
             if (tab3Btn == null && tab3Bg != null) tab3Btn = tab3Bg.GetComponent<JuicyButton>();
             if (tab4Btn == null && tab4Bg != null) tab4Btn = tab4Bg.GetComponent<JuicyButton>();
 
+            if (tab1Btn != null) tab1Btn.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+            if (tab2Btn != null) tab2Btn.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+            if (tab3Btn != null) tab3Btn.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+            if (tab4Btn != null) tab4Btn.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+
             if (tab1Label == null && tab1Btn != null) tab1Label = tab1Btn.GetComponentInChildren<TMPro.TextMeshProUGUI>();
             if (tab2Label == null && tab2Btn != null) tab2Label = tab2Btn.GetComponentInChildren<TMPro.TextMeshProUGUI>();
             if (tab3Label == null && tab3Btn != null) tab3Label = tab3Btn.GetComponentInChildren<TMPro.TextMeshProUGUI>();
@@ -161,14 +166,8 @@ namespace Snapple.Juice
             {
                 FinishTransition();
                 ApplyActiveTabView(currentTabIndex);
-                if (!immediate)
-                {
-                    JuicyAudioManager.Instance?.PlayCardElevate();
-                }
                 return;
             }
-
-            JuicyAudioManager.Instance?.PlayCardElevate();
 
             if (transitionPhase == TransitionPhase.Idle)
             {

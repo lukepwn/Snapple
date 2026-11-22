@@ -11,11 +11,18 @@ namespace Snapple.Juice
     /// haptic impulses, and optional particle spawning.
     /// Can be used as the primary clicker or as a universal juicy UI button.
     /// </summary>
-    public class JuicyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
+    public class JuicyButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
+        public enum ClickAudioStyle
+        {
+            DefaultClick = 0,
+            CardSnap = 1
+        }
+
         [Header("Button Role")]
         [SerializeField] private bool isMainClickerButton = false;
         [SerializeField] private bool playClickAudio = true;
+        [SerializeField] private ClickAudioStyle clickAudioStyle = ClickAudioStyle.DefaultClick;
         [SerializeField] private bool triggerParticles = false;
         [SerializeField] private bool animateSpring = true;
         [SerializeField] private bool isEditMode = false;
@@ -147,7 +154,14 @@ namespace Snapple.Juice
 
             if (playClickAudio && JuicyAudioManager.Instance != null)
             {
-                JuicyAudioManager.Instance.PlayJuicyClick();
+                if (clickAudioStyle == ClickAudioStyle.CardSnap)
+                {
+                    JuicyAudioManager.Instance.PlayCardElevate();
+                }
+                else
+                {
+                    JuicyAudioManager.Instance.PlayJuicyClick();
+                }
             }
         }
 
@@ -166,11 +180,9 @@ namespace Snapple.Juice
             {
                 buttonGraphic.color = normalColor;
             }
-        }
 
-        public void OnPointerClick(PointerEventData eventData)
-        {
-            if (isEditMode) return;
+            if (isEditMode || eventData == null || eventData.dragging) return;
+            if (!IsWithinRestBounds(eventData)) return;
 
             Vector3 clickPos = transform.position;
 
@@ -187,9 +199,39 @@ namespace Snapple.Juice
             onClick?.Invoke();
         }
 
+        private bool IsWithinRestBounds(PointerEventData eventData)
+        {
+            if (buttonBody == null) return false;
+
+            // Tactile buttons have a stationary wrapper root (same size as Body) that never scales or recoils
+            if (buttonShadow != null && buttonBody.parent is RectTransform stationaryRoot)
+            {
+                return RectTransformUtility.RectangleContainsScreenPoint(
+                    stationaryRoot,
+                    eventData.position,
+                    eventData.pressEventCamera);
+            }
+
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                buttonBody,
+                eventData.position,
+                eventData.pressEventCamera,
+                out Vector2 localPoint))
+            {
+                return false;
+            }
+
+            Vector3 scale = buttonBody.localScale;
+            localPoint.x *= scale.x;
+            localPoint.y *= scale.y;
+            return buttonBody.rect.Contains(localPoint);
+        }
+
         public bool IsEditMode => isEditMode;
         public void SetEditMode(bool editing) => isEditMode = editing;
         public void SetMainClicker(bool isMain) => isMainClickerButton = isMain;
+        public void SetPlayClickAudio(bool play) => playClickAudio = play;
+        public void SetClickAudioStyle(ClickAudioStyle style) => clickAudioStyle = style;
         public void SetNormalColor(Color c) { normalColor = c; if (buttonGraphic != null) buttonGraphic.color = c; }
         public void SetPressedColor(Color c) => pressedColor = c;
 

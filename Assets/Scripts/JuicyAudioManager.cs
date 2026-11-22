@@ -110,14 +110,6 @@ namespace Snapple.Juice
                 highSource.volume = 0.9f;
                 highSource.PlayOneShot(highSnapClip);
             }
-
-            if (bassThudClip != null)
-            {
-                AudioSource bassSource = GetAvailableSource();
-                bassSource.pitch = randomizedPitch * 0.92f;
-                bassSource.volume = 0.65f;
-                bassSource.PlayOneShot(bassThudClip);
-            }
         }
 
         /// <summary>

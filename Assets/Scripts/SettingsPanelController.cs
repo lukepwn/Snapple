@@ -26,10 +26,21 @@ namespace Snapple.Juice
             {
                 gearSprite = ProceduralUiSprites.CreateGearIcon(64, out gearTexture);
                 settingsIconImage.sprite = gearSprite;
+
+                JuicyButton gearButton = settingsIconImage.GetComponentInParent<JuicyButton>();
+                if (gearButton != null)
+                {
+                    gearButton.SetPlayClickAudio(false);
+                }
             }
 
             if (settingsOverlay != null)
             {
+                JuicyButton[] overlayButtons = settingsOverlay.GetComponentsInChildren<JuicyButton>(true);
+                for (int i = 0; i < overlayButtons.Length; i++)
+                {
+                    overlayButtons[i].SetPlayClickAudio(false);
+                }
                 settingsOverlay.SetActive(false);
             }
         }

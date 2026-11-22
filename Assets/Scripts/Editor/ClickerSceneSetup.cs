@@ -1495,6 +1495,11 @@ namespace Snapple.Juice.Editor
             ConfigureTabButtonColors(tab3, false);
             ConfigureTabButtonColors(tab4, false);
 
+            tab1.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+            tab2.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+            tab3.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+            tab4.SetClickAudioStyle(JuicyButton.ClickAudioStyle.CardSnap);
+
             BottomBarReferences refs;
             refs.barBg = barBg;
             refs.tab4Bg = tab4.GetComponent<Image>();
@@ -2023,6 +2028,10 @@ namespace Snapple.Juice.Editor
                 AddPersistentListenerSafe(GetJuicyOnClick(overlay.backdropButton), settingsCtrl.CloseSettings);
                 AddPersistentListenerSafe(GetJuicyOnClick(overlay.closeButton), settingsCtrl.CloseSettings);
                 AddPersistentListenerSafe(GetJuicyOnClick(overlay.editLayoutButton), settingsCtrl.OnEditLayoutClicked);
+
+                if (hud.settingsButton != null) hud.settingsButton.SetPlayClickAudio(false);
+                if (overlay.closeButton != null) overlay.closeButton.SetPlayClickAudio(false);
+                if (overlay.editLayoutButton != null) overlay.editLayoutButton.SetPlayClickAudio(false);
             }
         }
 

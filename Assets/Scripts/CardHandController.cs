@@ -546,7 +546,6 @@ namespace Snapple.Juice
         {
             if (index < 0 || index >= unlockedSlotCount || index == selectedIndex) return;
             selectedIndex = index;
-            JuicyAudioManager.Instance?.PlayCardElevate();
             MobileHaptics.TriggerLightImpact();
             BindAllCards();
             RefreshHandLayout(instantSnap: false);
